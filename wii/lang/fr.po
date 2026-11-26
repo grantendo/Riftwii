@@ -1569,8 +1569,11 @@ msgstr "Par défaut : un pack activé demande {1}, donc les manettes GameCube jo
 msgid "A code build doesn't use it."
 msgstr "Une build de code ne l'utilise pas."
 
-msgid "Default: GameCube controllers work only in games made for them, unless an enabled pack asks for a Wii controller. The other choices have them play as one. For now this is for GameCube controllers only."
-msgstr "Par défaut : les manettes GameCube ne fonctionnent que dans les jeux faits pour elles, sauf si un pack activé demande une manette Wii. Les autres choix les font jouer comme une manette Wii. Pour l'instant, ceci ne concerne que les manettes GameCube."
+msgid "Default: GameCube controllers work only in games made for them, unless an enabled pack asks for a Wii controller. The other choices have them play as one, except GameCube controller, which has Classic Controllers play as GameCube controllers."
+msgstr "Par défaut : les manettes GameCube ne fonctionnent que dans les jeux faits pour elles, sauf si un pack activé demande une manette Wii. Les autres choix les font jouer comme une manette Wii, sauf Manette GameCube, qui fait jouer les Manettes Classiques comme des manettes GameCube."
+
+msgid "Each Classic Controller plays as a GameCube controller in the first free port, for games that take GameCube controllers but not a Classic Controller. ZR and ZL are Z, + and - are Start. The game sees its Wii Remote with nothing attached, and HOME still opens the HOME Menu."
+msgstr "Chaque Manette Classique joue comme une manette GameCube dans le premier port libre, pour les jeux qui acceptent les manettes GameCube mais pas la Manette Classique. ZR et ZL sont Z, + et - sont Start. Le jeu voit sa Télécommande Wii sans rien de branché, et HOME ouvre toujours le menu HOME."
 
 msgid "Wii Remote + Nunchuk"
 msgstr "Télécommande Wii + Nunchuk"
