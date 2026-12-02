@@ -61,7 +61,7 @@ CAPS = {
     "padaw": 39 * KIB,   # 38,880
     "padsw": 52 * KIB,   # 51,296
     "padasw": 40 * KIB,  # 39,232
-    "padpt": 51 * KIB,   # 51,200
+    "padpt": 52 * KIB,   # 51,200; 52,256 with a game's own layout (#658 step 5, 2 Dec)
     "padapt": 40 * KIB,  # 39,168
     # Classic Controllers as GameCube controllers (#658), their size on 30 Nov
     # reading the Classic Controllers from WPAD (or through KPAD), their Wii Remotes hidden,

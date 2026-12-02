@@ -8,7 +8,9 @@
  * Remote's tilt. Only the shapes know a layout; ownership and delivery
  * never look at a controller's buttons. The build picks the shape today
  * (RT_PAD_FORM_NUNCHUK, RT_PAD_FORM_SIDEWAYS, else the Classic Controller);
- * the layouts are tables a pack's own layout file can fill later. Free of
+ * a game's own layout (a stand-in pack's layout file, the player's own:
+ * riftwii/padlayout.hpp) replaces the form's built-in one as a table, and
+ * can swap the two sticks' jobs (struct rtshape's layout). Free of
  * the hardware, so the host tests run it. */
 #ifndef RIFTWII_RTSHAPE_H
 #define RIFTWII_RTSHAPE_H
@@ -54,6 +56,12 @@
  * sin 55 degrees of it, over RTHOME_AXIS_FULL. */
 #define RTSHAPE_TILT_SIN 210
 
+/* A layout's table (struct rtshape's layout): a word per GameCube button,
+ * bits 0-12 of a sample's button word (bit 7 is none). */
+#define RTSHAPE_LAYOUT_BUTTONS 13u
+#define RTSHAPE_LAYOUT_SHAKE 0x80000000u
+#define RTSHAPE_STICKS_SWAP 1u
+
 /* The motion each slot's shape keeps between samples. */
 struct rtshape {
     uint32_t pointer_show;                  /* ticks the pointer stays shown after the C-stick (loader-filled) */
@@ -86,6 +94,16 @@ struct rtshape {
     uint32_t pointer_on;
     uint32_t pointer_l;
     uint32_t pointer_l_spoiled;
+    /* The game's own layout (#658 step 5: a stand-in pack's layout file and
+     * the player's own, riftwii/padlayout.hpp), loader-filled. layout_on 0:
+     * the form's built-in layout. Otherwise, for each GameCube button by its
+     * bit in a sample's button word, the Wii buttons it presses in this
+     * build's form, RTSHAPE_LAYOUT_SHAKE where it shakes; and
+     * layout_sticks's RTSHAPE_STICKS_SWAP: the control stick does the
+     * C-stick's built-in job and the C-stick the control stick's. */
+    uint32_t layout_on;
+    uint32_t layout[RTSHAPE_LAYOUT_BUTTONS];
+    uint32_t layout_sticks;
 };
 
 /* A Wii controller at one moment, in the Wii's own terms: the buttons,
@@ -136,6 +154,17 @@ uint32_t rtshape_sideways_buttons(const struct rtsrc_sample* p);
  * the D-pad as the D-pad (not turned); the control stick is the pointer,
  * the C-stick tilts it, R shakes it, L nothing (rtshape_pointing). */
 uint32_t rtshape_pointing_buttons(const struct rtsrc_sample* p);
+
+/* The buttons this build's form presses for sample `p`: the game's own
+ * layout where the loader gave one (layout_on), else the form's built-in
+ * one above (the Classic Controller's without a Wii Remote form). */
+uint32_t rtshape_buttons(const struct rtshape* sh, const struct rtsrc_sample* p);
+
+/* The game's own layout's sticks on sample `p`, before anything reads it:
+ * with RTSHAPE_STICKS_SWAP the control stick and the C-stick trade places,
+ * so each does the other's built-in job (Excite Truck's tilt on the main
+ * stick). The triggers stay as they are. */
+void rtshape_layout_sticks(const struct rtshape* sh, struct rtsrc_sample* p);
 
 /* The pointing form's pointer moves by time: a frame (1/60 s) of the Wii's
  * time base (60.75 MHz), and the longest gap between two samples that

@@ -34,6 +34,13 @@ uint32_t rtgcwii_map_pointing(const uint8_t* pad) {
     return rtshape_pointing_buttons(&p);
 }
 
+/* `channel`'s latest sample as the shapes read it: the source's, with the
+ * game's own layout's sticks applied (rtshape_layout_sticks). */
+static void rtgcwii_sample(const struct rtgcwii* w, uint32_t channel, struct rtsrc_sample* p) {
+    rtsrc_latest(&w->src, channel, p);
+    rtshape_layout_sticks(&w->shape, p);
+}
+
 void rtgcwii_pads(struct rtgcwii* w, const uint8_t* status, uint32_t now) {
     /* Connected only (rtslot.inputless): a connected controller's sample is
      * all at rest (buttons up, sticks centred, no motion); it still comes
@@ -48,16 +55,8 @@ void rtgcwii_pads(struct rtgcwii* w, const uint8_t* status, uint32_t now) {
             &w->src, i, w->slot.inputless && (int8_t)s[RTSRC_PAD_ERR] == 0 ? at_rest : s, w->slot.grace, now);
         if (event == RTSRC_ARRIVED || event == RTSRC_REPORT) {
             struct rtsrc_sample p;
-            rtsrc_latest(&w->src, i, &p);
-#if defined(RT_PAD_FORM_NUNCHUK)
-            w->hold[i] = rtshape_nunchuk_buttons(&p);
-#elif defined(RT_PAD_FORM_SIDEWAYS)
-            w->hold[i] = rtshape_sideways_buttons(&p);
-#elif defined(RT_PAD_FORM_POINTING)
-            w->hold[i] = rtshape_pointing_buttons(&p);
-#else
-            w->hold[i] = rtshape_classic_buttons(&p);
-#endif
+            rtgcwii_sample(w, i, &p);
+            w->hold[i] = rtshape_buttons(&w->shape, &p);
             /* Newly plugged in: what it holds already isn't newly pressed,
              * nor is an L held already a tap of the pointer switch
              * (CodeRabbit on #651). */
@@ -101,7 +100,7 @@ void rtgcwii_classic(struct rtgcwii* w, uint32_t channel, uint32_t* hold, uint32
     rtdeliver_take(&w->deliver, channel, w->src.samples[channel], *hold, trig, release);
     {
         struct rtsrc_sample p;
-        rtsrc_latest(&w->src, channel, &p);
+        rtgcwii_sample(w, channel, &p);
         for (i = 0; i < 6; ++i) axes[i] = p.axes[i];
     }
 }
@@ -118,7 +117,7 @@ static inline __attribute__((always_inline)) void rtgcwii_shape(struct rtgcwii* 
     out->hold = w->hold[channel];
     if (takes & RTGCWII_TAKE_WORDS)
         rtdeliver_take(&w->deliver, channel, w->src.samples[channel], out->hold, &out->trig, &out->release);
-    rtsrc_latest(&w->src, channel, &p);
+    rtgcwii_sample(w, channel, &p);
 #ifdef RT_PAD_FORM_POINTING
     (void)sideways;
     (void)now;
