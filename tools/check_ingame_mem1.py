@@ -57,10 +57,10 @@ CAPS = {
     # status) and the review copy's (formats asked per call, the HOME
     # Menu's buttons, whose data formats are RiftWii's, a Classic Controller
     # taken off by WPADProbe).
-    "padw": 51 * KIB,    # 50,912
-    "padaw": 39 * KIB,   # 38,880
+    "padw": 52 * KIB,    # 50,912; 52,704 with a game's own layout and its contexts (#658 step 5, 2 Dec)
+    "padaw": 40 * KIB,   # 38,880; 40,640 with layouts and contexts (#658 step 5)
     "padsw": 52 * KIB,   # 51,296
-    "padasw": 40 * KIB,  # 39,232
+    "padasw": 41 * KIB,  # 39,232; 41,088 with layouts and contexts (#658 step 5)
     "padpt": 52 * KIB,   # 51,200; 52,256 with a game's own layout (#658 step 5, 2 Dec)
     "padapt": 40 * KIB,  # 39,168
     # Classic Controllers as GameCube controllers (#658), their size on 30 Nov
@@ -69,7 +69,7 @@ CAPS = {
     # Wii Remote choices' four, and with their own WPADRead hook (no report
     # larger than the game's format: CodeRabbit on fork #27).
     "padgc": 47 * KIB,   # 46,624
-    "padagc": 35 * KIB,  # 34,560
+    "padagc": 36 * KIB,  # 34,560; 35,872 with the shapes' bigger state (#658 step 5)
 }
 
 # The heaviest ordinary launch's MEM1, all of it together: the RVZ runtime,
