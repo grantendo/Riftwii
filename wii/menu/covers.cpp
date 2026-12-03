@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "covers.hpp"
 
+#include "mem1tail.h"
+
 #include <ogc/cache.h>
 #include <ogc/gx.h>
 #include <ogc/mutex.h>  // before cond.h, which needs mutex_t
@@ -194,7 +196,9 @@ bool g_texDirty = false;  // a slot was refilled since the GUI invalidated
 unsigned g_forgets = 0;   // ForgetCover calls, so a read in flight is dropped
 unsigned g_fills = 0;     // slots read, for CoverFill
 bool g_fellBack = false;  // FetchCoverNow went back to the first set (the background's thread)
-alignas(32) u8 g_stack[16384];
+// The loader thread's stack lives after Home's scan stack (wii/core/mem1tail.h).
+u8* const g_stack = riftwii_cover_loader_stack;
+constexpr std::size_t kStackBytes = sizeof(riftwii_cover_loader_stack);
 
 // A request not renewed for this long is dropped: the grid asks every frame.
 constexpr unsigned kRequestMs = 200;
@@ -480,7 +484,7 @@ bool Started() {
     MakeLock();
     if (g_slots == 0) Reserve(kPoolMin);
     // Below the GUI thread (70) and the menu's: it reads while they wait.
-    if (LWP_CreateThread(&g_thread, LoaderMain, nullptr, g_stack, sizeof(g_stack), 40) < 0) {
+    if (LWP_CreateThread(&g_thread, LoaderMain, nullptr, g_stack, kStackBytes, 40) < 0) {
         g_thread = LWP_THREAD_NULL;
         return false;
     }
