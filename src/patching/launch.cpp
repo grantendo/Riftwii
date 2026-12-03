@@ -394,13 +394,46 @@ std::string LaunchModel::pack_save_owner() const {
     return "";
 }
 
+namespace {
+// An enabled pack for this disc that applies: something of it chosen, or
+// no options at all (it applies as a whole). Code builds don't count.
+bool pack_applies(const LaunchPackage& p) {
+    if (!p.valid || !p.for_disc || !p.enabled || p.code_build()) return false;
+    bool chosen = p.package.options.empty();
+    for (const Option& o : p.package.options)
+        if (o.selected != 0 && o.selected <= o.choices.size()) chosen = true;
+    return chosen;
+}
+}  // namespace
+
 std::string LaunchModel::pack_gc_controllers() const {
+    for (const LaunchPackage& p : packages)
+        if (!p.package.gc_controllers.empty() && pack_applies(p)) return p.package.gc_controllers;
+    return "";
+}
+
+std::string LaunchModel::pack_gc_layout(std::vector<std::string>* skipped) const {
     for (const LaunchPackage& p : packages) {
-        if (!p.valid || !p.for_disc || !p.enabled || p.code_build() || p.package.gc_controllers.empty()) continue;
-        bool chosen = p.package.options.empty();
-        for (const Option& o : p.package.options)
-            if (o.selected != 0 && o.selected <= o.choices.size()) chosen = true;
-        if (chosen) return p.package.gc_controllers;
+        if (p.package.gc_layout.empty() || !pack_applies(p)) continue;
+        // From the folder the pack's XML was read from, on its device
+        // ("sd:/riivolution/truck/mod.xml": sd: and /riivolution/truck).
+        const std::size_t colon = p.path.find(':');
+        const std::size_t slash = p.path.find('/');
+        const bool has_device = colon != std::string::npos && (slash == std::string::npos || colon < slash);
+        const std::string device = has_device ? p.path.substr(0, colon + 1) : std::string();
+        const std::string rest = has_device ? p.path.substr(colon + 1) : p.path;
+        const std::size_t last = rest.rfind('/');
+        const std::string folder = last == std::string::npos || last == 0 ? "/" : rest.substr(0, last);
+        std::string resolved;
+        // One that climbs above the card's root from its folder is no file:
+        // the next pack that names a layout gets its turn.
+        if (!resolve_path(folder, p.package.gc_layout, resolved)) {
+            if (skipped != nullptr)
+                skipped->push_back(p.path + ": its riftwii-gc-layout \"" + p.package.gc_layout +
+                                   "\" climbs above the card's root");
+            continue;
+        }
+        return device + resolved;
     }
     return "";
 }

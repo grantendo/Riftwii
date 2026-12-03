@@ -41,6 +41,14 @@ constexpr int kArrowRepeat = 8;  // frames between rows while an arrow is held
 constexpr int kScrollColumn = kArrow + 8;
 constexpr int kIconSide = 32;       // a row's picture (FlowRow::icon)
 constexpr int kIconRoom = kIconSide + 10;  // what it and the gap after it take from the label
+// A row's badge (FlowRow::badge): skin::ControlIcon's 40 px picture drawn at
+// 28 px, after the label's text. Kenney's pictures sit low in their square,
+// so it is raised kBadgeLift px to line up with the text (Dolphin, 2 Dec).
+constexpr float kBadgeScale = 0.7f;
+constexpr int kBadgeSide = 28;
+constexpr int kBadgeLift = 6;
+constexpr int kBadgeGap = 8;
+constexpr int kBadgeRoom = kBadgeSide + kBadgeGap;
 constexpr int kCardGap = 3;         // above and below each card, inside its row
 constexpr int kCardShadow = 8;      // skin::tile9's margin
 constexpr u32 kWpadA = WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A;
@@ -302,8 +310,9 @@ void GuiFlowList::Draw() {
                 stepperMiddle[i] = std::max(kStepperMinMiddle, std::min(needed, kChipW));
                 control = kStep + kGap + stepperMiddle[i] + kGap + kStep;
             }
-            label[i]->SetMaxWidth(ControlsRight() - x0 - kPad - (r.indent ? 22 : 0) - (r.icon_column ? kIconRoom : 0) -
-                                  (control ? control + kPad : 0));
+            labelMax[i] = ControlsRight() - x0 - kPad - (r.indent ? 22 : 0) - (r.icon_column ? kIconRoom : 0) -
+                          (control ? control + kPad : 0) - (r.badge.empty() ? 0 : kBadgeRoom);
+            label[i]->SetMaxWidth(labelMax[i]);
             detail[i]->SetText(r.detail.empty() ? nullptr : r.detail.c_str());
             detail[i]->SetColor(skin::kInkDim);
             tag[i]->SetText(notesUnder && !r.tag.empty() ? r.tag.c_str() : nullptr);
@@ -420,6 +429,14 @@ void GuiFlowList::Draw() {
         } else if (r.detail.empty()) {
             label[i]->SetPosition(textLeft, y + (rowH - labelH) / 2 - 2);
             label[i]->Draw();
+            if (!r.badge.empty()) {
+                // The badge after the label's text, centred on its line.
+                const skin::Tex& badge = skin::ControlIcon(r.badge);
+                const int labelW = std::min(label[i]->GetTextWidth(), labelMax[i]);
+                skin::Draw(badge, static_cast<float>(textLeft + labelW + kBadgeGap),
+                           static_cast<float>(y + (rowH - kBadgeSide) / 2 - kBadgeLift), r.dim ? alpha / 2 : alpha,
+                           kBadgeScale);
+            }
         } else {
             label[i]->SetPosition(textLeft, y + rowH / 2 - 21);
             label[i]->Draw();

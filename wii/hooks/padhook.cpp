@@ -2929,7 +2929,26 @@ bool plan_pad_hook(const DolHeader& dol, std::uint32_t arena1_hi, std::uint32_t 
     // all of it (below); only with the HOME Menu's blob, whose KPAD read and
     // WPADProbe hooks it takes.
     const bool gcwii = out.standin && out.home_blob;
-    const std::uint32_t gcwii_bytes = gcwii ? align_up(sizeof(rtgcwii)) : 0;
+    // The game's own layout's contexts (#658 step 5) after the stand-in's
+    // state, only for a layout that has some (rtshape.context): every other
+    // launch spends nothing on them.
+    std::size_t layout_context_count = 0;
+    if (gcwii && out.layout != nullptr && out.layout_contexts != nullptr && !out.standin_gamecube)
+        layout_context_count = std::min<std::size_t>(out.layout_contexts->size(), RTSHAPE_CONTEXTS);
+    // Its gestures (part 4) after them: a table, then each one's samples in
+    // the stand-in's units, only for a layout that names some.
+    std::vector<std::vector<std::int16_t>> gesture_counts;
+    if (gcwii && out.layout != nullptr && out.layout_gestures != nullptr && !out.standin_gamecube) {
+        const std::size_t n = std::min<std::size_t>(out.layout_gestures->size(), RTSHAPE_GESTURES);
+        for (std::size_t k = 0; k < n; ++k) gesture_counts.push_back(gc_gesture_counts((*out.layout_gestures)[k]));
+    }
+    std::uint32_t gesture_bytes = gesture_counts.empty() ? 0u : align_up(gesture_counts.size() * sizeof(rtshape_gesture));
+    for (const std::vector<std::int16_t>& c : gesture_counts)
+        gesture_bytes += align_up(static_cast<std::uint32_t>(c.size() * sizeof(std::int16_t)));
+    const std::uint32_t gcwii_bytes =
+        gcwii ? align_up(sizeof(rtgcwii)) + align_up(static_cast<std::uint32_t>(layout_context_count * sizeof(rtshape_context))) +
+                    gesture_bytes
+              : 0;
     std::uint32_t restart_block_at = 0;
     if (out.restart_os != 0 && !code_build && out.restart_armed.size() == RTRESTART_SECTOR &&
         out.restart_idle.size() == RTRESTART_SECTOR && h.hook_restart != 0) {
@@ -2967,7 +2986,7 @@ bool plan_pad_hook(const DolHeader& dol, std::uint32_t arena1_hi, std::uint32_t 
     if (gcwii)
         logf("GameCube adapter: GameCube controllers as Wii controllers (the game's setting): %u bytes of MEM2 "
              "for their state\n",
-             static_cast<unsigned>(align_up(sizeof(rtgcwii))));
+             static_cast<unsigned>(gcwii_bytes));
     // The reason, as it is: a code build never takes the stand-in's build
     // (it needs every byte, wants_home_build), whatever was found.
     if (out.standin && !out.home_blob)
@@ -3158,6 +3177,8 @@ bool plan_pad_hook(const DolHeader& dol, std::uint32_t arena1_hi, std::uint32_t 
         out.gcwii_base = out.state_base + gcwii_at;
         auto* state = reinterpret_cast<rtgcwii*>(out.gcwii_base);
         std::memset(state, 0, sizeof(rtgcwii));
+        // The contexts' area right after it (gcwii_bytes counted it).
+        auto* layout_contexts = reinterpret_cast<rtshape_context*>(out.gcwii_base + align_up(sizeof(rtgcwii)));
         state->slot.grace = kGcwiiGraceMs * (kBusClock / 4000u);
         state->shape.pointer_show = kGcwiiPointerShowMs * (kBusClock / 4000u);
         state->shape.shake_flip = kGcwiiShakeFlipMs * (kBusClock / 4000u);
@@ -3168,6 +3189,81 @@ bool plan_pad_hook(const DolHeader& dol, std::uint32_t arena1_hi, std::uint32_t 
         state->wpad_connect_offset = out.wpad_connect_offset;
         state->wpad_connect_later = out.wpad_connect_later ? 1u : 0u;
         state->slot.inputless = out.standin_inputless ? 1u : 0u;
+        // The game's own layout (#658 step 5), in the Wii controller forms;
+        // the GameCube controller choice has no layout.
+        if (out.layout != nullptr && !out.standin_gamecube) {
+            static_assert(RTSHAPE_LAYOUT_BUTTONS == kGcLayoutButtons, "a layout's table: one word per GameCube button");
+            static_assert(RTSHAPE_LAYOUT_SHAKE == kGcLayoutShake, "a layout's shake bit");
+            for (unsigned k = 0; k < RTSHAPE_LAYOUT_BUTTONS; ++k) state->shape.layout[k] = out.layout->buttons[k];
+            state->shape.layout_sticks = out.layout_swap ? RTSHAPE_STICKS_SWAP : 0u;
+            // Its contexts (layouts by situation, chords), each with its condition and whole table.
+            static_assert(RTSHAPE_CONTEXTS == kGcLayoutContexts, "as many contexts as the layout file keeps");
+            static_assert(RTSHAPE_WHEN_HELD == static_cast<unsigned>(GcWhen::Held) &&
+                              RTSHAPE_WHEN_EQUAL == static_cast<unsigned>(GcWhen::Equal) &&
+                              RTSHAPE_WHEN_NOT_EQUAL == static_cast<unsigned>(GcWhen::NotEqual) &&
+                              RTSHAPE_WHEN_ANY_BITS == static_cast<unsigned>(GcWhen::AnyBits),
+                          "the same condition numbers on both sides");
+            static_assert(RTSHAPE_HELD_STICK_LEFT == kGcHeldStickLeft && RTSHAPE_HELD_STICK_DOWN == kGcHeldStickDown,
+                          "the same held-stick bits on both sides");
+            unsigned n = 0;
+            if (layout_context_count != 0) {
+                for (const GcLaunchContext& c : *out.layout_contexts) {
+                    if (n == layout_context_count) break;
+                    rtshape_context& rc = layout_contexts[n++];
+                    rc.when = static_cast<std::uint32_t>(c.when) | (c.pointer ? RTSHAPE_WHEN_POINTER : 0u);
+                    rc.bytes = c.bytes;
+                    rc.address = c.address;
+                    rc.offset = c.offset;
+                    rc.value = c.value;
+                    for (unsigned k = 0; k < RTSHAPE_LAYOUT_BUTTONS; ++k) rc.layout[k] = c.table.buttons[k];
+                    rc.sticks = c.table.sticks_swapped ? RTSHAPE_STICKS_SWAP : 0u;
+                }
+            }
+            state->shape.contexts = n;
+            state->shape.context = n != 0 ? layout_contexts : nullptr;
+            // Its gestures (part 4): the table after the contexts' area, each
+            // one's samples after it (gcwii_bytes counted them all).
+            static_assert(RTSHAPE_GESTURES == kGcLayoutGestures, "as many gestures as a layout keeps");
+            static_assert(RTSHAPE_LAYOUT_GESTURE == kGcLayoutGestureMask &&
+                              RTSHAPE_LAYOUT_GESTURE_SHIFT == kGcLayoutGestureShift,
+                          "a button's gesture bits");
+            static_assert(RTSHAPE_GESTURE_REMOTE == kGcGestureRemote && RTSHAPE_GESTURE_NUNCHUK == kGcGestureNunchuk,
+                          "the same device bits on both sides");
+            if (!gesture_counts.empty()) {
+                const std::uint32_t table_at = out.gcwii_base + align_up(sizeof(rtgcwii)) +
+                                               align_up(static_cast<std::uint32_t>(layout_context_count * sizeof(rtshape_context)));
+                auto* table = reinterpret_cast<rtshape_gesture*>(table_at);
+                std::uint32_t samples_at = table_at + align_up(gesture_counts.size() * sizeof(rtshape_gesture));
+                for (std::size_t k = 0; k < gesture_counts.size(); ++k) {
+                    const GcGesture& g = (*out.layout_gestures)[k];
+                    rtshape_gesture& rg = table[k];
+                    std::memset(&rg, 0, sizeof(rg));
+                    const std::uint32_t bytes = static_cast<std::uint32_t>(gesture_counts[k].size() * sizeof(std::int16_t));
+                    if (g.moments() >= 2 && g.rate != 0) {
+                        std::memcpy(reinterpret_cast<void*>(samples_at), gesture_counts[k].data(), bytes);
+                        rg.moments = g.moments();
+                        rg.ticks = (kBusClock / 4u) / g.rate;
+                        rg.flags = g.device | (g.loop ? RTSHAPE_GESTURE_LOOP : 0u);
+                        rg.samples = reinterpret_cast<const std::int16_t*>(samples_at);
+                    }
+                    samples_at += align_up(bytes);
+                }
+                state->shape.gestures = static_cast<std::uint32_t>(gesture_counts.size());
+                state->shape.gesture = table;
+                logf("GameCube controller layout: %u gesture%s at 0x%08x (%u bytes)\n",
+                     static_cast<unsigned>(gesture_counts.size()), gesture_counts.size() == 1 ? "" : "s", table_at,
+                     static_cast<unsigned>(gesture_bytes));
+            }
+            // The layout's shake (part 3): a burst per press, its peak, and
+            // its rhythm through shake_flip (RTSHAPE_SHAKE_FLIP counts a flip,
+            // RTSHAPE_SHAKE_PERIOD counts a whole swing).
+            state->shape.shake_burst = out.layout->shake_burst;
+            state->shape.shake_peak = out.layout->shake_tenths != 0 ? out.layout->shake_tenths * 256u / 10u : 0u;
+            if (out.layout->shake_hz != 0)
+                state->shape.shake_flip =
+                    RTSHAPE_SHAKE_FLIP * ((kBusClock / 4u) / (out.layout->shake_hz * RTSHAPE_SHAKE_PERIOD));
+            state->shape.layout_on = 1u;
+        }
         state->wpad_ext_table = out.wpad_ext_table;
         state->wpad_ext_offset = out.wpad_ext_offset;
         state->info_answers = out.info_answers;

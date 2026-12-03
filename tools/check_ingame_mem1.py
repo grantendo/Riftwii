@@ -57,19 +57,19 @@ CAPS = {
     # status) and the review copy's (formats asked per call, the HOME
     # Menu's buttons, whose data formats are RiftWii's, a Classic Controller
     # taken off by WPADProbe).
-    "padw": 51 * KIB,    # 50,912
-    "padaw": 39 * KIB,   # 38,880
-    "padsw": 52 * KIB,   # 51,296
-    "padasw": 40 * KIB,  # 39,232
-    "padpt": 51 * KIB,   # 51,200
-    "padapt": 40 * KIB,  # 39,168
+    "padw": 54 * KIB,    # 50,912; 52,800 with a game's own layout and its contexts, 54,592 with the shake's options and gestures (#658 step 5, 2 Dec)
+    "padaw": 43 * KIB,   # 38,880; 40,736 with layouts and contexts, 43,072 with the tunable shake and gestures (#658 step 5)
+    "padsw": 55 * KIB,   # 51,296; 53,408 with layouts, contexts and the tunable shake, 55,360 with gestures (#658 step 5)
+    "padasw": 43 * KIB,  # 39,232; 41,152 with layouts and contexts, 43,104 with the tunable shake and gestures (#658 step 5)
+    "padpt": 54 * KIB,   # 51,200; 53,248 with layouts, contexts and the tunable shake, 54,720 with gestures (#658 step 5, 2 Dec)
+    "padapt": 43 * KIB,  # 39,168; 41,024 with layouts and contexts, 43,104 with the tunable shake and gestures (#658 step 5)
     # Classic Controllers as GameCube controllers (#658), their size on 30 Nov
     # reading the Classic Controllers from WPAD (or through KPAD), their Wii Remotes hidden,
     # after five CodeRabbit CLI rounds (HOME, ports, data formats) and the
     # Wii Remote choices' four, and with their own WPADRead hook (no report
     # larger than the game's format: CodeRabbit on fork #27).
     "padgc": 47 * KIB,   # 46,624
-    "padagc": 35 * KIB,  # 34,560
+    "padagc": 35 * KIB,  # 34,560; 35,744 with #658 step 5 (layout code left out of this choice)
 }
 
 # The heaviest ordinary launch's MEM1, all of it together: the RVZ runtime,

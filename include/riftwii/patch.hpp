@@ -154,6 +154,13 @@ struct Package {
     // whose own setting is Default ("off") takes it (LaunchModel::pack_gc_controllers);
     // other loaders ignore the attribute.
     std::string gc_controllers;
+    // RiftWii's own `riftwii-gc-layout` on <wiidisc> (#658 step 5): the
+    // pack's layout file for the stand-in (riftwii/padlayout.hpp), as the
+    // pack wrote it: a path from the XML's own folder, or from the card's
+    // root when it starts with '/'; empty for none. LaunchModel::pack_gc_layout
+    // resolves it against the folder the XML was read from, and the player's
+    // own layout file is read over it.
+    std::string gc_layout;
     // Non-fatal notes: unknown attributes/elements that were ignored, defaults
     // that were clamped. Parsing succeeds; a frontend should surface these.
     std::vector<std::string> warnings;

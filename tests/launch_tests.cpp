@@ -1018,8 +1018,46 @@ static void test_pack_gc_controllers() {
     EXPECT_EQ(model.effective_gc_controllers(), std::string("off"));
 }
 
+// The layout file an enabled pack names (riftwii-gc-layout, #658 step 5),
+// on the device its XML came from; with or without a form of its own.
+static void test_pack_gc_layout() {
+    riftwii::DiscIdentity disc{"RMCE01", 0, 0};
+    riftwii::LaunchModel model;
+    model.add("s.xml", "sd:/riivolution/s.xml", kModAsksSideways, &disc);
+    model.add("l.xml", "usb:/riivolution/l.xml",
+              "<wiidisc version=\"1\" riftwii-gc-layout=\"mk/layout.txt\"><id game=\"RMCE\"/><patch id=\"p\"/></wiidisc>",
+              &disc);
+    EXPECT_EQ(model.pack_gc_layout(), std::string(""));
+    EXPECT_TRUE(model.set_enabled(0, true));
+    EXPECT_EQ(model.pack_gc_layout(), std::string(""));  // a form, no layout
+    EXPECT_TRUE(model.set_enabled(1, true));
+    EXPECT_EQ(model.pack_gc_layout(), std::string("usb:/riivolution/mk/layout.txt"));
+    EXPECT_EQ(model.effective_gc_controllers(), std::string("sideways"));  // the other pack's form
+    EXPECT_TRUE(model.set_enabled(1, false));
+    EXPECT_EQ(model.pack_gc_layout(), std::string(""));
+    // An XML in a folder of its own: its layout is found beside it (CodeRabbit CLI).
+    model.add("t.xml", "sd:/riivolution/truck/t.xml",
+              "<wiidisc version=\"1\" riftwii-gc-layout=\"layout.txt\"><id game=\"RMCE\"/><patch id=\"p\"/></wiidisc>",
+              &disc);
+    EXPECT_TRUE(model.set_enabled(2, true));
+    EXPECT_EQ(model.pack_gc_layout(), std::string("sd:/riivolution/truck/layout.txt"));
+    model.packages[2].package.gc_layout = "/packs/t/layout.txt";  // from the card's root
+    EXPECT_EQ(model.pack_gc_layout(), std::string("sd:/packs/t/layout.txt"));
+    // Climbing up from a deeper folder: two levels up from truck/ is the card root's shared/ (review, 2 Dec).
+    model.packages[2].package.gc_layout = "../../shared/layout.txt";
+    EXPECT_EQ(model.pack_gc_layout(), std::string("sd:/shared/layout.txt"));
+    // One that climbs above the root is no file, and the next pack's layout is used.
+    model.add("u.xml", "sd:/riivolution/u.xml",
+              "<wiidisc version=\"1\" riftwii-gc-layout=\"u/layout.txt\"><id game=\"RMCE\"/><patch id=\"p\"/></wiidisc>",
+              &disc);
+    EXPECT_TRUE(model.set_enabled(3, true));
+    model.packages[2].package.gc_layout = "../../../../x.txt";
+    EXPECT_EQ(model.pack_gc_layout(), std::string("sd:/riivolution/u/layout.txt"));
+}
+
 int main() {
     test_cheat_sources();
+    test_pack_gc_layout();
     test_exclusive_pack_reenabled();
     test_riivolution_config();
     test_model();

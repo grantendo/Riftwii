@@ -34,6 +34,14 @@ uint32_t rtgcwii_map_pointing(const uint8_t* pad) {
     return rtshape_pointing_buttons(&p);
 }
 
+/* `channel`'s latest sample as the shapes read it: the source's, with the
+ * sticks of the game's own layout that plays there applied
+ * (rtshape_layout_sticks; the context was picked at the sample, rtgcwii_pads). */
+static void rtgcwii_sample(const struct rtgcwii* w, uint32_t channel, struct rtsrc_sample* p) {
+    rtsrc_latest(&w->src, channel, p);
+    rtshape_layout_sticks(&w->shape, channel, p);
+}
+
 void rtgcwii_pads(struct rtgcwii* w, const uint8_t* status, uint32_t now) {
     /* Connected only (rtslot.inputless): a connected controller's sample is
      * all at rest (buttons up, sticks centred, no motion); it still comes
@@ -48,16 +56,12 @@ void rtgcwii_pads(struct rtgcwii* w, const uint8_t* status, uint32_t now) {
             &w->src, i, w->slot.inputless && (int8_t)s[RTSRC_PAD_ERR] == 0 ? at_rest : s, w->slot.grace, now);
         if (event == RTSRC_ARRIVED || event == RTSRC_REPORT) {
             struct rtsrc_sample p;
+            /* The context first, from the controller's own sample (a held
+             * button, a memory value), then that layout's sticks and buttons. */
             rtsrc_latest(&w->src, i, &p);
-#if defined(RT_PAD_FORM_NUNCHUK)
-            w->hold[i] = rtshape_nunchuk_buttons(&p);
-#elif defined(RT_PAD_FORM_SIDEWAYS)
-            w->hold[i] = rtshape_sideways_buttons(&p);
-#elif defined(RT_PAD_FORM_POINTING)
-            w->hold[i] = rtshape_pointing_buttons(&p);
-#else
-            w->hold[i] = rtshape_classic_buttons(&p);
-#endif
+            rtshape_pick(&w->shape, i, &p);
+            rtshape_layout_sticks(&w->shape, i, &p);
+            w->hold[i] = rtshape_buttons(&w->shape, i, &p);
             /* Newly plugged in: what it holds already isn't newly pressed,
              * nor is an L held already a tap of the pointer switch
              * (CodeRabbit on #651). */
@@ -101,7 +105,7 @@ void rtgcwii_classic(struct rtgcwii* w, uint32_t channel, uint32_t* hold, uint32
     rtdeliver_take(&w->deliver, channel, w->src.samples[channel], *hold, trig, release);
     {
         struct rtsrc_sample p;
-        rtsrc_latest(&w->src, channel, &p);
+        rtgcwii_sample(w, channel, &p);
         for (i = 0; i < 6; ++i) axes[i] = p.axes[i];
     }
 }
@@ -118,7 +122,7 @@ static inline __attribute__((always_inline)) void rtgcwii_shape(struct rtgcwii* 
     out->hold = w->hold[channel];
     if (takes & RTGCWII_TAKE_WORDS)
         rtdeliver_take(&w->deliver, channel, w->src.samples[channel], out->hold, &out->trig, &out->release);
-    rtsrc_latest(&w->src, channel, &p);
+    rtgcwii_sample(w, channel, &p);
 #ifdef RT_PAD_FORM_POINTING
     (void)sideways;
     (void)now;
@@ -130,6 +134,8 @@ static inline __attribute__((always_inline)) void rtgcwii_shape(struct rtgcwii* 
         rtshape_nunchuk(&w->shape, channel, &p, now, out);
     }
 #endif
+    /* A gesture playing (part 4) over the form's own motion. */
+    rtshape_gesture_motion(&w->shape, channel, out);
     if (takes & RTGCWII_TAKE_STEP) rtshape_take_step(&w->shape, channel);
 }
 
@@ -214,9 +220,14 @@ uint32_t rtgcwii_unified(struct rtgcwii* w, uint32_t channel, uint8_t* out, uint
         /* The shake at each sample's own time: a step every shake_flip
          * ticks from when it began; a sample from before it, at rest. */
         {
-            int32_t acc[3];
-            const int shaking = rtshape_shake_at(&w->shape, channel, now, i * sample_ticks, acc);
-            if (shaking != 0) rtdeliver_put_acc(e + 2, acc);
+            int32_t acc[3], fs[3], shake[3];
+            /* A gesture playing (part 4) at that sample's time, over the
+             * shake on the device it moves only (a Wii Remote gesture keeps
+             * the Nunchuk's shake; CodeRabbit CLI). */
+            const uint32_t gesture = rtshape_gesture_at(&w->shape, channel, now, i * sample_ticks, acc, fs);
+            const int shaking = rtshape_shake_at(&w->shape, channel, now, i * sample_ticks, shake);
+            if (gesture & RTSHAPE_GESTURE_REMOTE) rtdeliver_put_acc(e + 2, acc);
+            else if (shaking != 0) rtdeliver_put_acc(e + 2, shake);
             /* The Nunchuk's part, where the sample has it: zeros, except
              * while the shake swings it with the Wii Remote (rtshape_nunchuk).
              * The stand-in's slot never had a real Nunchuk, so the game has
@@ -228,8 +239,11 @@ uint32_t rtgcwii_unified(struct rtgcwii* w, uint32_t channel, uint8_t* out, uint
 #ifdef RT_PAD_FORM_NUNCHUK
             if (n == RTGCWII_WPAD_FS_BYTES) {
                 for (k = 42; k < 48; ++k) e[k] = 0;
-                if (shaking == 2) rtdeliver_put_acc(e + 42, acc);
+                if (gesture & RTSHAPE_GESTURE_NUNCHUK) rtdeliver_put_acc(e + 42, fs);
+                else if (shaking == 2) rtdeliver_put_acc(e + 42, shake);
             }
+#else
+            (void)fs;
 #endif
         }
     }
