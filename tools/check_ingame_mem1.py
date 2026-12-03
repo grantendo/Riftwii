@@ -57,12 +57,18 @@ CAPS = {
     # status) and the review copy's (formats asked per call, the HOME
     # Menu's buttons, whose data formats are RiftWii's, a Classic Controller
     # taken off by WPADProbe).
-    "padw": 51 * KIB,    # 50,912
-    "padaw": 39 * KIB,   # 38,880
-    "padsw": 52 * KIB,   # 51,296
-    "padasw": 40 * KIB,  # 39,232
-    "padpt": 51 * KIB,   # 51,200
-    "padapt": 40 * KIB,  # 39,168
+    # padw, padaw and padpt raised 1 KiB on 3 Dec, where the stand-in's
+    # rumble (#658 step 4: WPADControlMotor hooked, the rumble passed to the
+    # GameCube controller playing the slot, turned off when that controller
+    # leaves it) took them past: about 1 KB in every Wii controller build.
+    # Sizes with it (3 Dec): padc 40,672, padac 28,608 (above, under their
+    # caps).
+    "padw": 52 * KIB,    # 52,384
+    "padaw": 40 * KIB,   # 40,320
+    "padsw": 52 * KIB,   # 52,736
+    "padasw": 40 * KIB,  # 40,704
+    "padpt": 52 * KIB,   # 52,672
+    "padapt": 40 * KIB,  # 40,608
     # Classic Controllers as GameCube controllers (#658), their size on 30 Nov
     # reading the Classic Controllers from WPAD (or through KPAD), their Wii Remotes hidden,
     # after five CodeRabbit CLI rounds (HOME, ports, data formats) and the

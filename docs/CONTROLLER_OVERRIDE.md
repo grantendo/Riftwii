@@ -115,6 +115,8 @@ Pick **GameCube controller** for a game that takes GameCube controllers but not 
 
 **It is** a stand-in: the game sees a Wii controller that's connected, with its buttons, sticks and a pointer. Menus, walking, jumping, shooting and most button-based play work as they would on the real controller. The shake button gives a short, steady shake, which is what most "shake to do X" moves want (a spin, a punch, a roll).
 
+**Rumble:** when the game rumbles a player's Wii Remote, the GameCube controller playing that player rumbles instead, on the adapter (its grey plug in), a Wii's own GameCube ports or a USB controller that has rumble. A game that makes its rumble softer by switching it on and off quickly gives the GameCube controller the same quick on and off, since its motor is only on or off (on a Wii's own GameCube ports, in a game that doesn't read GameCube controllers itself, a pulse shorter than one controller read can be missed). It follows the Wii's own rumble setting, **GameCube rumble Off** in Settings and the game's own **Rumble** setting. A real Wii Remote keeps its own rumble, a WaveBird has no motor, and a Classic Controller gets none (its Wii Remote stays still, as it usually lies on a table or in a lap).
+
 **It isn't** a full motion controller. A GameCube controller can't swing, twist or point the way a Wii Remote does, so:
 
 - **Swings, throws and gestures** (Wii Sports' tennis and bowling, a pitch in Mario Super Sluggers, The Godfather's jabs) don't happen from the shake button. Each game reads its own motion in its own way; giving those moves a button takes a mod pack made for that game.
