@@ -58,7 +58,7 @@ CAPS = {
     # Menu's buttons, whose data formats are RiftWii's, a Classic Controller
     # taken off by WPADProbe).
     "padw": 52 * KIB,    # 50,912; 52,800 with a game's own layout and its contexts (#658 step 5, 2 Dec)
-    "padaw": 40 * KIB,   # 38,880; 40,736 with layouts and contexts (#658 step 5)
+    "padaw": 41 * KIB,   # 38,880; 40,736 with layouts and contexts, 41,088 with the tunable shake (#658 step 5)
     "padsw": 53 * KIB,   # 51,296; 53,408 with layouts, contexts and the tunable shake (#658 step 5)
     "padasw": 41 * KIB,  # 39,232; 41,152 with layouts and contexts (#658 step 5)
     "padpt": 53 * KIB,   # 51,200; 53,248 with layouts, contexts and the tunable shake (#658 step 5, 2 Dec)
