@@ -10,6 +10,10 @@
  * the build if the music stack ever ends up before the scan stack. */
 __attribute__((aligned(32))) unsigned char riftwii_music_stack[RIFTWII_MUSIC_STACK_BYTES];
 
+/* The box art reader thread's stack, after the scan stack too: its thread
+ * starts from the menu, long after SYS_Init. */
+__attribute__((aligned(32))) unsigned char riftwii_boxart_reader_stack[RIFTWII_BOXART_READER_STACK_BYTES];
+
 /* The scan reads FAT and NTFS volumes, parses pack XMLs (pugixml) and
  * looks for network packs: the menu thread's own depth, so a stack as
  * big. */

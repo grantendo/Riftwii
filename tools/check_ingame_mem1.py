@@ -59,9 +59,9 @@ CAPS = {
     # taken off by WPADProbe).
     "padw": 52 * KIB,    # 50,912; 52,800 with a game's own layout and its contexts (#658 step 5, 2 Dec)
     "padaw": 40 * KIB,   # 38,880; 40,736 with layouts and contexts (#658 step 5)
-    "padsw": 52 * KIB,   # 51,296
+    "padsw": 53 * KIB,   # 51,296; 53,408 with layouts, contexts and the tunable shake (#658 step 5)
     "padasw": 41 * KIB,  # 39,232; 41,152 with layouts and contexts (#658 step 5)
-    "padpt": 52 * KIB,   # 51,200; 53,056 with a game's own layout and its contexts (#658 step 5, 2 Dec)
+    "padpt": 53 * KIB,   # 51,200; 53,248 with layouts, contexts and the tunable shake (#658 step 5, 2 Dec)
     "padapt": 41 * KIB,  # 39,168; 41,024 with layouts and contexts (#658 step 5)
     # Classic Controllers as GameCube controllers (#658), their size on 30 Nov
     # reading the Classic Controllers from WPAD (or through KPAD), their Wii Remotes hidden,

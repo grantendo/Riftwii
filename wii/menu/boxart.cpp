@@ -20,6 +20,7 @@
 #include "loadersettings.hpp"
 #include "homebrewart.hpp"
 #include "log.hpp"
+#include "mem1tail.h"
 #include "memlimits.hpp"
 #include "netsock.hpp"
 #include "online.hpp"
@@ -348,7 +349,9 @@ cond_t g_readIdle = LWP_COND_NULL;  // signalled when a read ends
 bool g_readHold = false;    // BoxReaderHold: no new read until BoxReaderRelease
 bool g_reading = false;     // the card is being read, without the lock
 lwp_t g_reader = LWP_THREAD_NULL;
-alignas(32) u8 g_readerStack[16384];
+// The reader thread's stack lives after Home's scan stack (wii/core/mem1tail.h).
+u8* const g_readerStack = riftwii_boxart_reader_stack;
+constexpr std::size_t kReaderStackBytes = sizeof(riftwii_boxart_reader_stack);
 
 void* ReaderMain(void*) {
     LWP_MutexLock(g_readLock);
@@ -408,7 +411,7 @@ bool ReaderStarted() {
     }
     // Below the GUI thread (70), as the covers' loader: it reads while the
     // GUI waits for the next frame.
-    if (LWP_CreateThread(&g_reader, ReaderMain, nullptr, g_readerStack, sizeof(g_readerStack), 40) < 0) {
+    if (LWP_CreateThread(&g_reader, ReaderMain, nullptr, g_readerStack, kReaderStackBytes, 40) < 0) {
         g_reader = LWP_THREAD_NULL;
         return false;
     }

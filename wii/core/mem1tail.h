@@ -23,7 +23,9 @@
  * Every byte of code added before it moves the stack up, so other
  * buffers that need nothing before main come after it here, which moves
  * it down by as much: the Wii Menu music thread's stack (2611, when the
- * Miis page left the line only 0x6C0 bytes into the scan stack). */
+ * Miis page left the line only 0x6C0 bytes into the scan stack), and the
+ * box art reader thread's (2611, when the game layouts' parser left the
+ * test build's scan stack starting 0x640 bytes past the line's margin). */
 #ifndef RIFTWII_WII_MEM1TAIL_H
 #define RIFTWII_WII_MEM1TAIL_H
 
@@ -35,6 +37,7 @@
  * depending on the DOL's size, is planned separately. */
 #define RIFTWII_HOME_SCAN_STACK_BYTES (256 * 1024)
 #define RIFTWII_MUSIC_STACK_BYTES (32 * 1024)
+#define RIFTWII_BOXART_READER_STACK_BYTES (16 * 1024)
 
 #ifdef __cplusplus
 extern "C" {
@@ -43,6 +46,8 @@ extern "C" {
 extern unsigned char riftwii_home_scan_stack[RIFTWII_HOME_SCAN_STACK_BYTES];
 /* wii/menu/wiimenusounds.cpp's music thread. */
 extern unsigned char riftwii_music_stack[RIFTWII_MUSIC_STACK_BYTES];
+/* wii/menu/boxart.cpp's cover reader thread. */
+extern unsigned char riftwii_boxart_reader_stack[RIFTWII_BOXART_READER_STACK_BYTES];
 
 #ifdef __cplusplus
 }
