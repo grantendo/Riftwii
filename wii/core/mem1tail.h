@@ -26,8 +26,8 @@
  * Miis page left the line only 0x6C0 bytes into the scan stack), and the
  * box art reader thread's (2611, when the game layouts' parser left the
  * test build's scan stack starting 0x640 bytes past the line's margin), and
- * the cover loader's (2611, when the Classic Controllers' rebase left it
- * 0x1E0 bytes past again). */
+ * the cover loader's (2611, when the game layouts' gestures, on a newer
+ * base, left it 0x1E0 bytes past again). */
 #ifndef RIFTWII_WII_MEM1TAIL_H
 #define RIFTWII_WII_MEM1TAIL_H
 
