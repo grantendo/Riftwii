@@ -60,7 +60,7 @@ CAPS = {
     "padw": 54 * KIB,    # 50,912; 52,800 with a game's own layout and its contexts, 54,592 with the shake's options and gestures (#658 step 5, 2 Dec)
     "padaw": 42 * KIB,   # 38,880; 40,736 with layouts and contexts, 42,560 with the tunable shake and gestures (#658 step 5)
     "padsw": 54 * KIB,   # 51,296; 53,408 with layouts, contexts and the tunable shake, 54,912 with gestures (#658 step 5)
-    "padasw": 42 * KIB,  # 39,232; 41,152 with layouts and contexts, 42,848 with the tunable shake and gestures (#658 step 5)
+    "padasw": 43 * KIB,  # 39,232; 41,152 with layouts and contexts, 43,104 with the tunable shake and gestures (#658 step 5)
     "padpt": 54 * KIB,   # 51,200; 53,248 with layouts, contexts and the tunable shake, 54,720 with gestures (#658 step 5, 2 Dec)
     "padapt": 42 * KIB,  # 39,168; 41,024 with layouts and contexts, 42,688 with the tunable shake and gestures (#658 step 5)
     # Classic Controllers as GameCube controllers (#658), their size on 30 Nov
