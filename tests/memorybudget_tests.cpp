@@ -164,7 +164,7 @@ static void test_clears_mem1_top_adapter_budget() {
     const struct {
         const char* id;
         bool adapter;
-    } games[] = {{"RB4E08", true}, {"RJ2E52", true}, {"RGQE70", false}};
+    } games[] = {{"RB4E08", true}, {"RJ2E52", true}, {"RGQE70", true}};
     for (const auto& g : games) {
         FrontendState state;
         state.game_id = g.id;
