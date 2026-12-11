@@ -242,18 +242,20 @@ struct Bus {
     }
 
     // A code build's state as RiftWii lays it out (#496): `links` pad links
-    // GCAD_LINK_BYTES apart, the catalog with one mapping, the ven list when
-    // `ven_fd` >= 0, and a dormant /dev/usb/hid owner when `dormant`.
-    Bus(unsigned version, unsigned links, std::int32_t ven_fd, bool dormant) {
+    // GCAD_LINK_BYTES apart, the catalog with one mapping (`config`), the
+    // ven list when `ven_fd` >= 0, and a dormant /dev/usb/hid owner when
+    // `dormant`.
+    Bus(unsigned version, unsigned links, std::int32_t ven_fd, bool dormant, const std::string& config = Config()) {
         gcad_layout l{};
         const std::uint32_t owner_bytes = dormant ? GCAD_DORMANT_BYTES : GCAD_OWNER_BYTES(version);
-        gcad_layout_for(&l, owner_bytes, links, ven_fd >= 0, RTHID_LAYOUT_BYTES(Parse(Config()).rumble_bytes));
+        const auto mapping = Parse(config);
+        gcad_layout_for(&l, owner_bytes, links, ven_fd >= 0, RTHID_LAYOUT_BYTES(mapping.rumble_bytes));
         game_bytes = l.bytes;
         game.assign(l.bytes + kGuardBytes + 64, kGuard);
         std::uint8_t* base = Base();
         std::memset(base, 0, l.bytes);
         auto* catalog = reinterpret_cast<rthid_catalog*>(base + l.catalog);
-        SetOnly(*catalog, Parse(Config()));
+        SetOnly(*catalog, mapping);
         owner = reinterpret_cast<gcad*>(base);
         gcad_links_init_ex(owner, owner_bytes, dormant ? 1 : 0, reinterpret_cast<gcad*>(base + l.links), links,
                            GCAD_LINK_BYTES, catalog, this, 42, version, 1);
@@ -1450,7 +1452,9 @@ void GameLayoutTwo(unsigned version) {
 // unplugged stay in its own bytes, and the idle link packed right after it
 // is left as it was. The list owner keeps all four ports, dormant or not.
 void LinkKeepsToItsBytes(unsigned version) {
-    Bus bus(version, 2, -1, false);
+    Bus bus(version, 2, -1, false,
+            Config("Rumble=1\nRumbleType=1\nRumbleDataLen=4\nRumbleDataOn=AA,BB,CC,DD\n"
+                   "RumbleDataOff=0,0,0,0\nRumbleTransferLen=2\nRumbleTransfers=2\n"));
     CHECK(bus.owner->port_count == GCAD_PORTS);
     CHECK(bus.Pad(0).port_count == 1 && bus.Pad(1).port_count == 1);
     bus.List({{11, 0x12345678}});
@@ -1459,12 +1463,28 @@ void LinkKeepsToItsBytes(unsigned version) {
     std::vector<std::uint8_t> idle(GCAD_LINK_BYTES);
     std::memcpy(idle.data(), &bus.Pad(1), GCAD_LINK_BYTES);
     bus.Report(0, 1);
+    bus.Settle();  // the first motor-off command goes out
     gcad_pad pads[GCAD_PORTS]{};
     CHECK(gcad_read_ports(bus.owner, 0, pads, bus.clock) == 0x1u);
+    // Rumble on and off: each goes out from the next report (two transfers
+    // each), and only into this link's port.
+    const unsigned output = GCAD_TAGS + GCAD_TAG_OUT;
+    auto& out = bus.requests[output];
     gcad_rumble(bus.owner, 0, 1);
-    bus.Settle();
+    bus.Report(0, 1);
+    CHECK(out.pending && out.bytes == 2 && out.payload[0] == 0xAA && out.payload[1] == 0xBB);
+    bus.Reply(output);
+    CHECK(out.pending && out.payload[0] == 0xCC && out.payload[1] == 0xDD);
+    bus.Reply(output);
+    CHECK(bus.Pad(0).port[0].rumble_sent == 1);
+    CHECK(std::memcmp(idle.data(), &bus.Pad(1), GCAD_LINK_BYTES) == 0);
     gcad_rumble(bus.owner, 0, 0);
-    bus.Settle();
+    bus.Report(0, 1);
+    CHECK(out.pending && out.payload[0] == 0 && out.payload[1] == 0);
+    bus.Reply(output);
+    CHECK(out.pending);
+    bus.Reply(output);
+    CHECK(bus.Pad(0).port[0].rumble_sent == 0);
     // No report for longer than GCAD_TIMEOUT_MS: the pad reads as unplugged.
     bus.clock += GCAD_TIMEOUT_MS + 1;
     gcad_tick(bus.owner, bus.clock);

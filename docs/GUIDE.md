@@ -1845,10 +1845,12 @@ do not install the USB controller driver or turn on its diagnostic log.
 A pad plugged in after the game starts works only if the shared driver
 was already installed for a real GameCube adapter or another connected
 mapped pad. Otherwise, leave the game, plug in the pad, and start it again.
-A game keeps room for the USB pads plugged in when it starts, one more of
-each model the menu saw that is unplugged now, and one spare: a second pad
-of a model already in play fits, a third does nothing until the next
-start. (A code mod keeps room only for the pads plugged in when it
+A game keeps room for the USB pads plugged in when it starts, one more for
+each model the menu saw that is unplugged now, and one spare. That room is
+shared: any model the game has a layout for fits while room and a free
+GameCube port are left, so with one pad plugged in at the start, one more
+pad of that model fits, and a pad past the room does nothing until the
+next start. (A code mod keeps room only for the pads plugged in when it
 starts.) The log's "room for N other USB pad(s)" line says how many. Plug
 every pad in before starting for a game with more players.
 
