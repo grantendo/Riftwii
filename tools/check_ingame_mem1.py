@@ -68,8 +68,8 @@ CAPS = {
     "padn": 24064,    # 23,712 (26,240)
     "padan": 12288,   # 11,840 (14,176)
     "padpn": 17664,   # 17,408 (19,360)
-    "padc": 37888,    # 36,704 (40,864); 36,960 with #721; 37,632 with the extra buttons
-    "padac": 25856,   # 24,832 (28,768); 25,088 with #721; 25,440 with the extra buttons
+    "padc": 37888,    # 36,704 (40,864); 36,960 with #721; 37,632 with the extra buttons; 37,760 with USB-only on Default
+    "padac": 25856,   # 24,832 (28,768); 25,088 with #721; 25,440 with the extra buttons; 25,568 with USB-only on Default
     "padw": 50688,    # 49,440 (55,264); 49,824 with #721; 50,368 with the extra buttons
     "padaw": 38400,   # 37,600 (43,200); 37,952 with #721
     "padsw": 50944,   # 49,792 (55,648); 50,144 with #721; 50,688 with the extra buttons
