@@ -9,6 +9,7 @@
 #include "rtpadcal.h"
 #ifdef RT_PAD_STANDIN
 #include "rtgcwii.h"
+#include "rtshot.h"
 #endif
 #include "rthome.h"
 #include "rtsiprobe.h"
@@ -3341,6 +3342,16 @@ uint32_t pad_on_read(struct rt_pad_context* c, uint8_t* status, uint32_t motor) 
          * (one nested in a callback the hook makes, too) fills the game's
          * (CodeRabbit on #609). */
         rtgcwii_read_by(w, t, status == c->pad_scratch);
+#ifndef RT_PAD_FORM_GAMECUBE
+        /* In-game screenshots (L and R held, then Down) on the ports the
+         * stand-ins play: hidden from the game's PADRead below, and read by
+         * the hook itself in a game with none, so the screenshot blob never
+         * sees them. Before the stand-ins take the buttons, so the Down that
+         * completes it is left out of their status while it is held. */
+        if (c->shot_take != 0 &&
+            rtshot_pad_combo(c->shot_down, c->shot_masking, status, rtslot_pad_hidden(&w->slot)))
+            ((void (*)(void))(uintptr_t)c->shot_take)();
+#endif
 #ifdef RT_PAD_FORM_REMOTE
         /* The game's camera switch as it is now, before these samples move
          * the pointer (a switch turned on or off since the last KPAD read

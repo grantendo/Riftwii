@@ -58,6 +58,10 @@ CAPS = {
     # grew (a GameCube controller playing as a Wii controller hidden from the
     # game's own PADRead and SIProbe, 64 to 384 bytes each): the size with
     # it, the most of this branch and the droppable segments' (step 4).
+    # Raised on 12 Dec, within their budgets, for in-game screenshots on the
+    # ports the stand-ins play (the combo watched in the pad code, which
+    # hides those ports from the game's PADRead): 320 bytes in each build
+    # with a stand-in for a Wii controller, which put these three over.
     "pad": 28672,     # 28,320 with LTO (31,104 without)
     "pada": 16896,    # 16,416 (19,040)
     "padp": 22272,    # 21,952 (24,224)
@@ -65,10 +69,10 @@ CAPS = {
     "padan": 12288,   # 11,840 (14,176)
     "padpn": 17664,   # 17,408 (19,360)
     "padc": 37376,    # 36,704 (40,864); 36,960 with #721
-    "padac": 25344,   # 24,832 (28,768); 25,088 with #721
-    "padw": 50176,    # 49,440 (55,264); 49,824 with #721
+    "padac": 25600,   # 24,832 (28,768); 25,088 with #721; 25,408 with screenshots
+    "padw": 50432,    # 49,440 (55,264); 49,824 with #721; 50,240 with screenshots
     "padaw": 38400,   # 37,600 (43,200); 37,952 with #721
-    "padsw": 50432,   # 49,792 (55,648); 50,144 with #721
+    "padsw": 50688,   # 49,792 (55,648); 50,144 with #721; 50,496 with screenshots
     "padasw": 38656,  # 37,952 (43,552); 38,272 with #721
     "padpt": 50432,   # 49,760 (55,552); 50,080 with #721
     "padapt": 38656,  # 37,888 (43,488); 38,208 with #721
