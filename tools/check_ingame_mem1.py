@@ -62,13 +62,19 @@ CAPS = {
     # USB pad's buttons beyond a GameCube controller's grew (L, R, ZL, ZR,
     # - and HOME by name and position, read by the stand-in: 192 to 480
     # bytes each), all under their family's budget.
+    # Set again by the same rule on 11 Dec for the Classic Controller build
+    # with USB (padc): on Default the stand-in plays USB pads only, each on
+    # the lowest Wii Remote number free (a USB pad behind the adapter's
+    # controller is Wii Remote 1, not its port's number): 736 bytes, under
+    # its family's budget. The adapter-only one (padac) has no USB pads and
+    # leaves it out.
     "pad": 28672,     # 28,320 with LTO (31,104 without)
     "pada": 16896,    # 16,416 (19,040)
     "padp": 22272,    # 21,952 (24,224)
     "padn": 24064,    # 23,712 (26,240)
     "padan": 12288,   # 11,840 (14,176)
     "padpn": 17664,   # 17,408 (19,360)
-    "padc": 37888,    # 36,704 (40,864); 36,960 with #721; 37,632 with the extra buttons
+    "padc": 38656,    # 36,704 (40,864); 36,960 with #721; 37,632 with the extra buttons; 38,368 with USB pads on Default
     "padac": 25856,   # 24,832 (28,768); 25,088 with #721; 25,440 with the extra buttons
     "padw": 50688,    # 49,440 (55,264); 49,824 with #721; 50,368 with the extra buttons
     "padaw": 38400,   # 37,600 (43,200); 37,952 with #721

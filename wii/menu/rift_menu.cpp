@@ -10855,6 +10855,13 @@ static std::string GcFormShortName(const std::string& form)
 	       : form == "gamecube" ? tr("GameCube")
 	                            : tr("Classic");
 }
+// Default's name on the row and in its list: the form an enabled pack asks
+// for (`fromPack`), else USB controllers as Classic Controllers where that
+// applies (`usbClassic`: UsbClassicOnDefault), else Off.
+static std::string GcDefaultName(const std::string& fromPack, bool usbClassic)
+{
+	return tr("Default ({1})", {!fromPack.empty() ? GcFormShortName(fromPack) : usbClassic ? std::string(tr("USB: Classic")) : std::string(tr("Off"))});
+}
 // A "Controllers act as" choice's help (`choice`: one of kGcControllers),
 // on the row for the one in use and in its list for the one the pointer is
 // on (Grant, console 28 Nov). Default names the form an enabled pack asks
@@ -10864,7 +10871,7 @@ static std::string GcFormShortName(const std::string& form)
 // Resident Evil 4 among them): said for that game wherever a form would be
 // used (Classic Controllers as GameCube controllers too), as boot.log says
 // it at launch.
-static std::string GcControllersHelp(const std::string& choice, const std::string& fromPack, bool clearsMem1Top)
+static std::string GcControllersHelp(const std::string& choice, const std::string& fromPack, bool clearsMem1Top, bool usbClassic)
 {
 	const std::string notHere = clearsMem1Top ? " " + std::string(tr("Not in this game: it clears the memory RiftWii needs for this.")) : std::string();
 	if (choice == "gamecube")
@@ -10887,7 +10894,8 @@ static std::string GcControllersHelp(const std::string& choice, const std::strin
 		// Default, with a pack that asks for a form (riftwii-gc-controllers).
 		return tr("Default: an enabled pack asks for {1}, so the GameCube controllers play that way. Pick another choice to change it.",
 		          {GcFormName(fromPack)}) + notHere;
-	return tr("Default: GameCube controllers work only in games made for them. Pick a Wii controller for them to play as one in this game.");
+	const std::string usb = usbClassic ? " " + std::string(tr("USB controllers play as Classic Controllers; the GameCube adapter's controllers don't change. In a game that takes only GameCube controllers, pick GameCube controller to play USB controllers as GameCube controllers.")) : std::string();
+	return tr("Default: GameCube controllers work only in games made for them. Pick a Wii controller for them to play as one in this game.") + usb;
 }
 static std::string AspectName(const std::string& v)
 {
@@ -11281,9 +11289,7 @@ static void BuildGameRows(const FrontendState& state, std::vector<FlowRow>& rows
 	gcControllers.on = gcForm || !gcFromPack.empty();
 	// The row's label says what the choice is for: the choice alone (a long
 	// "As ..." was cut off beside the arrows).
-	gcControllers.value = gcForm                ? GcFormName(game.gc_controllers)
-	                      : !gcFromPack.empty() ? tr("Default ({1})", {GcFormShortName(gcFromPack)})
-	                                            : tr("Default ({1})", {tr("Off")});
+	gcControllers.value = gcForm ? GcFormName(game.gc_controllers) : GcDefaultName(gcFromPack, UsbClassicOnDefault(state));
 	add(gcControllers, {RowRef::What::GcControllers});
 	FlowRow regionStrings;
 	regionStrings.kind = FlowRow::Kind::Toggle;
@@ -18166,8 +18172,7 @@ static void MenuGameSettings(FrontendState& state, bool& coverAsked)
 				// kGcControllers' order: Default first, named as on the row
 				// (what an enabled pack asks for, else Off).
 				const std::string fromPack = state.model.pack_gc_controllers();
-				labels.push_back(!fromPack.empty() ? tr("Default ({1})", {GcFormShortName(fromPack)})
-				                                   : tr("Default ({1})", {tr("Off")}));
+				labels.push_back(GcDefaultName(fromPack, UsbClassicOnDefault(state)));
 				int set = 0;
 				for (std::size_t i = 1; i < sizeof(kGcControllers) / sizeof(kGcControllers[0]); ++i) {
 					if (game.gc_controllers == kGcControllers[i]) set = static_cast<int>(i);
@@ -18181,11 +18186,35 @@ static void MenuGameSettings(FrontendState& state, bool& coverAsked)
 	};
 	int shownRow = -1;
 	bool done = false;
+	// "Controllers act as" on Default names USB controllers as Classic
+	// Controllers when one is plugged in: a pad plugged in or pulled out
+	// while this page is open changes the row and its help, as the launch
+	// would see it (CodeRabbit). Looked at about twice a second, against
+	// what the row shows (a rebuilt row may already have it).
+	unsigned usbLook = 0;
 	while (!done)
 	{
 		usleep(10000);
 		HaltGui();
 		ClearStaleButtons({&backBtn.button});
+
+		if (++usbLook >= 50) {
+			usbLook = 0;
+			const riftwii::GameSettings& game = state.model.game;
+			const bool gcForm = game.gc_controllers == "classic" || game.gc_controllers == "nunchuk" ||
+			                    game.gc_controllers == "sideways" || game.gc_controllers == "pointing" ||
+			                    game.gc_controllers == "gamecube";
+			if (!gcForm) {
+				const std::string label = GcDefaultName(state.model.pack_gc_controllers(), UsbClassicOnDefault(state));
+				for (std::size_t i = 0; i < refs.size() && i < rows.size(); ++i) {
+					// (A dimmed row says "Not applied": left as it is.)
+					if (refs[i].what != RowRef::What::GcControllers || rows[i].dim || rows[i].value == label) continue;
+					rows[i].value = label;
+					if (shownRow == static_cast<int>(i)) shownRow = -1;  // its help again, below
+					list.Refresh();
+				}
+			}
+		}
 
 		const int row = list.Selected();
 		if (row != shownRow && row >= 0 && static_cast<std::size_t>(row) < refs.size()) {
@@ -18225,7 +18254,8 @@ static void MenuGameSettings(FrontendState& state, bool& coverAsked)
 			else if (ref.what == RowRef::What::GcControllers)
 				// The chosen one's help (GcControllersHelp).
 				say(GcControllersHelp(gameSettings.gc_controllers, state.model.pack_gc_controllers(),
-					(riftwii::game_clears_mem1_top(state.game_id) && riftwii::game_runs_no_mem2_code(state.game_id))));
+					(riftwii::game_clears_mem1_top(state.game_id) && riftwii::game_runs_no_mem2_code(state.game_id)),
+					UsbClassicOnDefault(state)));
 			else if (ref.what == RowRef::What::RegionStrings)
 				say(tr("Lets an imported game use the country names it expects."));
 			else if (ref.what == RowRef::What::Language)
@@ -18366,7 +18396,7 @@ static void MenuGameSettings(FrontendState& state, bool& coverAsked)
 						constexpr int kGcChoices = static_cast<int>(sizeof(kGcControllers) / sizeof(kGcControllers[0]));
 						if (ref.what == RowRef::What::GcControllers && i >= 0 && i < kGcChoices)
 							return GcControllersHelp(kGcControllers[i], state.model.pack_gc_controllers(),
-								(riftwii::game_clears_mem1_top(state.game_id) && riftwii::game_runs_no_mem2_code(state.game_id)));
+								(riftwii::game_clears_mem1_top(state.game_id) && riftwii::game_runs_no_mem2_code(state.game_id)), UsbClassicOnDefault(state));
 						return about;
 					};
 					RunRowPage(actedRow.label, gameName, choiceRows, choiceHelp,
