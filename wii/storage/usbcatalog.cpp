@@ -1725,6 +1725,9 @@ void apply_titles(ImageCatalog& c) {
     });
 }
 
+// The cIOS slot the last launch reload went into, for post_reload_failure.
+int g_reload_slot = 0;
+
 // This is intentionally non-recursive: all post-reload paths make one
 // bounded SD remount attempt and restore the caller-selected append log.
 bool restore_sd_and_log(const char* log_path, std::string& error) {
@@ -1739,6 +1742,11 @@ bool restore_sd_and_log(const char* log_path, std::string& error) {
 
 bool post_reload_failure(const char* log_path, std::string& error) {
     restore_sd_and_log(log_path, error);
+    // The launch goes on to the next cIOS slot, and if that one works this
+    // reason is shown nowhere: say here why this slot was given up. (An SD
+    // launch lost IOS249 this way on every try in the Gecko emulator, and
+    // only the screen of a launch that failed altogether said why.)
+    logf("cIOS: gave up on IOS%d after reloading into it: %s\n", g_reload_slot, error.c_str());
     // The next slot's reload would land in this cIOS otherwise.
     if (di::ios_reload_block_active()) {
         std::string why;
@@ -3624,6 +3632,7 @@ bool activate_gamecube_usb(const std::uint8_t* first_bytes, std::uint64_t first_
     LaunchMusicPauseForReload("the game's cIOS is loaded next");
     LogClose();
     const std::string released = release_for_reload();
+    g_reload_slot = cios_slot;
     const ReloadResult r = reload_ios(cios_slot, error, true);
     if (r == ReloadResult::Terminal) return false;
     if (r == ReloadResult::NotInstalled || r == ReloadResult::Failed) return post_reload_failure(log_path, error);
@@ -3748,6 +3757,7 @@ bool activate_image_game(const ImageGame& game, int cios_slot, void*& storage, s
     LogClose();
     const std::string released = release_for_reload();
     const PadPairings pads_before = ReadPadPairings();
+    g_reload_slot = cios_slot;
     const ReloadResult r=reload_ios(cios_slot,error,true);
     if (r == ReloadResult::Terminal) return false;
     if (r==ReloadResult::NotInstalled || r==ReloadResult::Failed) return post_reload_failure(log_path, error);
