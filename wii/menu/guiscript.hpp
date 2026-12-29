@@ -34,14 +34,19 @@
 //                        ends. Also from the PC only: "shot" with no path
 //                        sends the screen, "open <game ID>" opens a game's
 //                        page from Home ("open disc" the disc's), "hello"
-//                        says what is running, "crashlog" sends the record of
+//                        says what is running (the protocol, the version,
+//                        the screen's size, a number that differs after each
+//                        start of RiftWii, GuiScriptBox's kind and the
+//                        screen's name), "crashlog" sends the record of
 //                        the last game's crash. A game that crashes while a
 //                        PC steers brings RiftWii back by itself: through its
 //                        channel, or with "live restart" by restarting the
 //                        console, for Priiloader's autoboot
 //
 // After a restart (wii/core/restart.hpp) the menu reads guiscript-restart.txt
-// instead, so a script that crashes on purpose does not run again.
+// instead, so a script that crashes on purpose does not run again. Without
+// that file only guiscript.txt's "live" is taken over, so a PC goes on
+// steering after a launch that failed or a crash of RiftWii's own.
 // Nothing happens when the file is absent.
 namespace riftwii::wii {
 
@@ -57,12 +62,22 @@ bool GuiScriptFailLaunch();
 // Whether the script pressed the power button (poweroff).
 bool GuiScriptPowerOff();
 #ifdef RIFTWII_TEST_BUILD
+// The "live" of a script file, and nothing else of it.
+void GuiScriptLoadLive(const char* path);
 // The menu's part of "live". Whether a PC can steer.
 bool GuiScriptLive();
 // Whether a crashed game restarts the whole console ("live restart").
 bool GuiScriptLiveRestart();
 // The screen being shown (ScreenName's text).
 void GuiScriptScreen(const char* name);
+// What is open over the screen: 0 nothing, 1 a box that B closes, 2 one
+// with only an OK (+ presses it).
+void GuiScriptBox(int kind);
+// Whether a PC's command came since the last call: the menu is in use.
+bool GuiScriptLiveWoke();
+// The frame's presses reached nothing, as a new screen was still arriving:
+// a PC's are given again in the next frame.
+void GuiScriptNotSeen();
 // The game "open" looks for, or empty. Home answers, with the GUI thread
 // halted: where the game's tile is, or that every drive was read and it is
 // not there.

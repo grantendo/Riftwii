@@ -16,7 +16,7 @@
 //               @riftctl data <base64>          (a PNG's bytes, before its "ok <size> <CRC-32>")
 namespace riftwii {
 
-constexpr int kLiveProtocol = 1;
+constexpr int kLiveProtocol = 2;
 constexpr const char* kLiveMark = "@riftctl ";
 // Longer than any command; a line past it is noise or a wrong program.
 constexpr std::size_t kLiveMaxLine = 256;

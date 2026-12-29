@@ -4,6 +4,7 @@
 #include "transition.hpp"
 
 #include <gccore.h>
+#include <ogc/lwp_watchdog.h>
 #include <wiiuse/wpad.h>
 
 #include <sys/stat.h>
@@ -46,6 +47,9 @@ int g_press_frames = 0;
 u16 g_pad_press = 0;
 int g_pad_press_frames = 0;
 u32 g_held = 0, g_held_new = 0;
+// The new presses GuiScriptApply gave the frame being made.
+u32 g_given = 0, g_given_held = 0;
+u16 g_given_pad = 0;
 float g_from_x = 0, g_from_y = 0, g_to_x = 0, g_to_y = 0;
 int g_glide = 0, g_glide_frames = 0;
 
@@ -124,6 +128,9 @@ bool g_live_running = false;  // a PC's command whose frames are still passing
 std::uint32_t g_live_number = 0;
 std::string g_live_answer;  // what its "ok" says
 const char* g_screen = "";  // ScreenName's, which last for good
+int g_box = 0;               // GuiScriptBox's
+u32 g_live_start = 0;        // another number at each start of RiftWii
+bool g_live_woke = false;
 
 // "open": a game's page from Home, by the game's ID.
 enum class Open { No, Find, Press, Arrive };
@@ -141,6 +148,7 @@ void LiveStart() {
         return;
     }
     g_live = true;
+    g_live_start = static_cast<u32>(gettime());
     logf("guiscript: live: a PC on the USB Gecko in slot B can steer the menu\n");
 }
 
@@ -320,7 +328,8 @@ std::string RunLine(const std::string& script_line, const void* xfb, int width, 
         else g_live_answer = "none";
     } else if (cmd == "hello") {
         char text[96];
-        std::snprintf(text, sizeof(text), "%d %s %d %d ", kLiveProtocol, RIFTWII_VERSION, width, height);
+        std::snprintf(text, sizeof(text), "%d %s %d %d %08x %d ", kLiveProtocol, RIFTWII_VERSION, width, height,
+                      static_cast<unsigned>(g_live_start), g_box);
         g_live_answer = std::string(text) + g_screen;
     } else if (cmd == "open") {
         words.next(g_open_game);
@@ -400,6 +409,7 @@ void LiveTurn(const void* xfb, int width, int height) {
     if (!g_live_lines.next(command)) return;
     g_live_number = command.number;
     g_live_running = true;
+    g_live_woke = true;
     if (command.error.empty()) command.error = RunLine(command.text, xfb, width, height);
     // Done at once, or wrong; the rest answers when its frames have passed.
     if (!command.error.empty()) LiveAnswer("error", command.error);
@@ -446,7 +456,26 @@ bool GuiScriptLoad(const char* path) {
 #endif
 }
 
+#ifdef RIFTWII_TEST_BUILD
+void GuiScriptLoadLive(const char* path) {
+    std::string text;
+    if (!ReadWholeFile(path, text)) return;
+    LineReader in(text);
+    std::string line, live;
+    while (in.next(line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line == "live" || line == "live restart") live = line;
+    }
+    if (live.empty()) return;
+    g_lines.assign(1, live);
+    g_active = true;
+    logf("guiscript: started again: only \"%s\" from %s\n", live.c_str(), path);
+}
+#endif
+
 void GuiScriptApply() {
+    g_given = g_given_held = 0;
+    g_given_pad = 0;
     if (!g_active) return;
 #ifdef RIFTWII_TEST_BUILD
     // Between a PC's commands the player's own controller works.
@@ -473,15 +502,18 @@ void GuiScriptApply() {
     }
     w->btns_d = g_held_new;
     w->btns_h = g_held;
+    g_given_held = g_held_new;
     g_held_new = 0;
     if (g_press_frames > 0) {
         w->btns_d |= g_press;
         w->btns_h |= g_press;
+        g_given = g_press;
         --g_press_frames;
     }
     if (g_pad_press_frames > 0) {
         userInput[0].pad.btns_d |= g_pad_press;
         userInput[0].pad.btns_h |= g_pad_press;
+        g_given_pad = g_pad_press;
         --g_pad_press_frames;
     }
 }
@@ -501,6 +533,28 @@ bool GuiScriptLive() { return g_live; }
 bool GuiScriptLiveRestart() { return g_live_restart; }
 
 void GuiScriptScreen(const char* name) { g_screen = name; }
+
+void GuiScriptBox(int kind) { g_box = kind; }
+
+bool GuiScriptLiveWoke() {
+    const bool woke = g_live_woke;
+    g_live_woke = false;
+    return woke;
+}
+
+void GuiScriptNotSeen() {
+    if (!g_live_running) return;  // a file's presses keep to its own frames
+    if (g_given) {
+        g_press = g_given;
+        g_press_frames = 1;
+    }
+    if (g_given_pad) {
+        g_pad_press = g_given_pad;
+        g_pad_press_frames = 1;
+    }
+    g_held_new |= g_given_held & g_held;
+    if (g_given || g_given_pad || g_given_held) g_wait = 2;
+}
 
 std::string GuiScriptWantedGame() { return g_open == Open::Find && !g_open_missing ? g_open_game : std::string(); }
 

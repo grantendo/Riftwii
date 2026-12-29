@@ -192,7 +192,8 @@ Two scripts on the card drive a run without hands on a controller:
   the menu back by itself once the crash is saved: through the RiftWii
   channel, or with `live restart` by restarting the console, for Priiloader's
   autoboot; `crashlog` then sends the record. After a restart the menu reads
-  `guiscript-restart.txt` instead. Pull the screenshots (and
+  `guiscript-restart.txt` instead, or, without that file, takes over only the
+  `live` of `guiscript.txt`. Pull the screenshots (and
   `crashscreen.bmp`) out of the SD image afterwards.
 - `sd:/riftwii/test_netplay_menu` (an empty file, test builds only) lets
   such a script open the netplay pages with `online = off` on the card. The

@@ -579,6 +579,8 @@ $(GCRVZOUT)/rthid.o: runtime/rthid.c | $(GCRVZOUT)
 
 $(SHOTOBJS): $(RT_RECORD_STAMP)
 $(GCOBJS) $(GCRVZOBJS) $(GCNETOBJS) $(GCNETRVZOBJS) $(OBJS) $(RVZOBJS) $(FAULTOBJS): $(RT_TEST_STAMP)
+# In a test build a PC can play the controller (RT_PAD_DRIVEN, pad_hook.h).
+$(foreach b,$(PADNAMES),$(OUT)/$(b)/pad_hook.o): $(RT_TEST_STAMP)
 
 $(eval $(call PAD_PLAIN_BLOB,pad,,rthid.o rtleave.o rthome.o rtrestart.o,the full one))
 $(eval $(call PAD_PLAIN_BLOB,pada,-DGCAD_ADAPTER_ONLY,rtleave.o rthome.o rtrestart.o,adapter only))

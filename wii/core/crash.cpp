@@ -247,8 +247,11 @@ void* SaveReport(void*) {
         PrintIndented(loop ? "It crashed again right after restarting: press A to leave."
                            : "A or RESET: start RiftWii again.\nHOME: leave to the Homebrew Channel.");
     }
-    const ExitChoice choice =
-        g_phase == CrashPhase::Early ? ExitChoice::Restart : WaitForChoice(kAutoRestartSeconds, false);
+    int seconds = kAutoRestartSeconds;
+#ifdef RIFTWII_TEST_BUILD
+    if (GuiScriptLive()) seconds = 10;  // a PC can't press A here, and waits for the menu
+#endif
+    const ExitChoice choice = g_phase == CrashPhase::Early ? ExitChoice::Restart : WaitForChoice(seconds, false);
     // A crash during a launch: put back what the launch changed first, as
     // neither way out returns to it.
     RunLaunchUndo();

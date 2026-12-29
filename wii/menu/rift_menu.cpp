@@ -294,6 +294,10 @@ static u64 lastActive = 0;
 static volatile bool updateRunning = false;
 static int dimAlpha = 0;
 static bool swallowInput = false;
+#ifdef RIFTWII_TEST_BUILD
+// Open boxes with only an OK, for a PC that steers (GuiScriptBox).
+static std::atomic<int> g_okBoxes{0};
+#endif
 static int pointerX[4], pointerY[4];
 static bool pointerSeen[4];
 
@@ -521,6 +525,14 @@ UpdateGUI(void *arg)
 			riftwii::wii::GuiScriptApply();
 			if (!launchPopup) riftwii::wii::ScreenshotPoll();
 			const u64 now = gettime();
+#ifdef RIFTWII_TEST_BUILD
+			// A PC's command wakes the screen before its press comes.
+			if (riftwii::wii::GuiScriptLiveWoke()) {
+				lastActive = now;
+				dimAlpha = 0;
+				dimLogged = false;
+			}
+#endif
 			const unsigned used = ActivitySources();
 			for (int s = 0; s < kActSources; ++s)
 				if (used & (1u << s)) lastSeen[s] = now;
@@ -581,6 +593,9 @@ UpdateGUI(void *arg)
 			riftwii::wii::GuiPhase("rendering (GX_DrawDone, vsync)");
 			Menu_Render();
 			riftwii::wii::GuiPhase("after the frame");
+#ifdef RIFTWII_TEST_BUILD
+			riftwii::wii::GuiScriptBox(mainWindow->GetState() != STATE::DISABLED ? 0 : g_okBoxes > 0 ? 2 : 1);
+#endif
 			riftwii::wii::GuiScriptAfterFrame(Menu_CurrentXfb(), Menu_XfbWidth(), Menu_XfbHeight());
 			if (riftwii::wii::GuiScriptPowerOff()) PowerPressed();
 			if (!launchPopup)
@@ -590,6 +605,10 @@ UpdateGUI(void *arg)
 			if (!idle && !swallowInput && !riftwii::wii::transition::Busy())
 				for(i = 0; i < 4; i++)
 					mainWindow->Update(&userInput[i]);
+#ifdef RIFTWII_TEST_BUILD
+			else if (riftwii::wii::transition::Busy())
+				riftwii::wii::GuiScriptNotSeen();
+#endif
 			riftwii::wii::GuiPhase("frame done");
 
 			// An exit waits while the update's files are being swapped on
@@ -3584,6 +3603,9 @@ public:
 		transition::Begin(chained ? transition::Kind::Cut : transition::Kind::PopOpen);
 		mainWindow->Append(&w);
 		w.SetState(STATE::DEFAULT);
+#ifdef RIFTWII_TEST_BUILD
+		if (hasOk && !hasCancel) ++g_okBoxes;
+#endif
 	}
 	~PopupBox()
 	{
@@ -3600,6 +3622,9 @@ public:
 	{
 		if (closed) return;
 		closed = true;
+#ifdef RIFTWII_TEST_BUILD
+		if (hasOk && !hasCancel) --g_okBoxes;
+#endif
 		const bool guiWasRunning = !guiHalt;
 		if (guiWasRunning) HaltGui();
 		transition::Begin(transition::Kind::PopClose);
@@ -26248,9 +26273,14 @@ int MainMenu(int menu, FrontendState& state)
 		if (window == mainWindow) riftwii::wii::transition::BeginAuto();
 	};
 	riftwii::wii::transition::Begin(riftwii::wii::transition::Kind::FromBlack);
-	riftwii::wii::GuiScriptLoad(riftwii::wii::CurrentRestartNote().kind == riftwii::wii::RestartKind::None
-	                                ? "sd:/riftwii/guiscript.txt"
-	                                : "sd:/riftwii/guiscript-restart.txt");
+	const bool startedAgain = riftwii::wii::CurrentRestartNote().kind != riftwii::wii::RestartKind::None;
+	const bool scripted = riftwii::wii::GuiScriptLoad(startedAgain ? "sd:/riftwii/guiscript-restart.txt"
+	                                                               : "sd:/riftwii/guiscript.txt");
+#ifdef RIFTWII_TEST_BUILD
+	if (startedAgain && !scripted) riftwii::wii::GuiScriptLoadLive("sd:/riftwii/guiscript.txt");
+#else
+	(void)scripted;
+#endif
 
 menu_loop:
 	ResumeGui();
@@ -26301,6 +26331,9 @@ menu_loop:
 	}
 
 	logf("Screen: %s\n", ScreenName(currentMenu));
+#ifdef RIFTWII_TEST_BUILD
+	riftwii::wii::GuiScriptScreen(ScreenName(currentMenu));
+#endif
 	// Leaving the menu from Settings while the drives were still being read
 	// (a channel, HOME > exit): the scan is over before anything else takes
 	// the drives, the wait said on screen (a big USB drive takes seconds).

@@ -444,7 +444,11 @@ void OfferRestart(const std::string& error) {
                        "(you don't need to take out your SD card).\n");
     if (!riftwii::wii::CanRestart()) return;
     riftwii::wii::logf("\nA: back to RiftWii   HOME: leave to the Homebrew Channel\n");
-    if (riftwii::wii::WaitForChoice(120) != riftwii::wii::ExitChoice::Restart) std::exit(0);
+    int seconds = 120;
+#ifdef RIFTWII_TEST_BUILD
+    if (riftwii::wii::GuiScriptLive()) seconds = 10;  // a PC can't press A here, and waits for the menu
+#endif
+    if (riftwii::wii::WaitForChoice(seconds) != riftwii::wii::ExitChoice::Restart) std::exit(0);
     riftwii::wii::WarmRestart(riftwii::wii::RestartKind::LaunchFailed,
                               "The launch failed: " + error);
 }
