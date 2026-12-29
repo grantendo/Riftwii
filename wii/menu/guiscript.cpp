@@ -142,6 +142,7 @@ Open g_open = Open::No;
 std::string g_open_game;
 int g_open_frames = 0;
 int g_open_still = 0;  // how long the pointer has been on the tile
+int g_open_seen = 0;   // frames since Home last said where the tile is
 bool g_open_missing = false;
 constexpr int kOpenFindFrames = 30 * 60;    // a big drive's scan
 constexpr int kOpenArriveFrames = 15 * 60;  // the page reads the game's packs first
@@ -417,10 +418,12 @@ bool OpenTurn(std::string& error) {
         else if (g_open_frames > kOpenFindFrames) error = "Home did not show the game in time (a message may be on screen): " + g_open_game;
     } else if (g_open == Open::Press) {
         // The menu put the pointer on the tile (GuiScriptGameAt); a few
-        // frames for the tile to notice it, then A.
+        // frames for the tile to notice it, then A. Not while a box is open or
+        // Home no longer has the tile there: A would press something else.
+        ++g_open_seen;
         if (g_open_missing) error = "the game is not on Home any more: " + g_open_game;
-        else if (g_open_frames > kOpenFindFrames) error = "the game's tile on Home does not stay in its place: " + g_open_game;
-        else if (++g_open_still >= 10 && !transition::Busy()) {
+        else if (g_open_frames > kOpenFindFrames) error = "the game's tile on Home could not be pressed (a message may be on screen): " + g_open_game;
+        else if (++g_open_still >= 10 && g_open_seen <= 2 && g_box == ScriptBox::None && !transition::Busy()) {
             g_press = WPAD_BUTTON_A;
             g_press_frames = 1;
             g_open = Open::Arrive;
@@ -624,6 +627,7 @@ void GuiScriptGameAt(float x, float y) {
     g_x = x;
     g_y = y;
     g_pointing = true;
+    g_open_seen = 0;
     g_open = Open::Press;
 }
 
