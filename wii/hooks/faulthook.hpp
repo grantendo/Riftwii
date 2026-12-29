@@ -62,6 +62,14 @@ bool plan_fault_hook(const DolHeader& dol, std::uint32_t arena1_hi, std::uint32_
 // After the patches, the cheats and the other blobs' hooks.
 bool install_fault_hook(FaultHook& hook, CodeLedger& ledger, std::string& why);
 
+#ifdef RIFTWII_TEST_BUILD
+// Before install_fault_hook, for a PC that tests on its own: once a crash is
+// saved the Wii starts `title` (the RiftWii channel), or itself from the
+// beginning with 0 or where IOS refuses the title. False: crashes aren't
+// recorded in this launch, so nothing restarts either.
+bool restart_after_crash(const FaultHook& hook, std::uint64_t title);
+#endif
+
 // After RiftPlay's own hooks, which it goes in front of: `clock` is the
 // game's OSGetTime, `watch` RiftPlay's state (WiinetHook::freeze_watch).
 bool install_freeze_watch(FaultHook& hook, std::uint32_t clock, std::uint32_t watch, CodeLedger& ledger,

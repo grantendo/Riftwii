@@ -27,6 +27,10 @@ std::string DescribeControllers();
 // At startup, once the menu's IOS is up: a crash the game had last time
 // (wii/hooks/faulthook.hpp left it on the NAND) becomes sd:/riftwii/gamecrash.txt.
 void ImportGameCrash();
+#ifdef RIFTWII_TEST_BUILD
+// What it found at this start, for a PC that steers the menu.
+bool GameCrashImported(std::string& text);
+#endif
 void ImportNetplayWaits();
 // The same for the Wii Remote log (wii/hooks/wpadhook.hpp), which the game
 // saved when the player left through the HOME Menu: it becomes

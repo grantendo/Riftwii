@@ -5659,6 +5659,13 @@ static void OfferReport()
 	asked = true;
 	std::string what;
 	if (!riftwii::wii::UnreportedCrash(what)) return;
+#ifdef RIFTWII_TEST_BUILD
+	// The question would stop the PC's next command.
+	if (riftwii::wii::GuiScriptLive()) {
+		logf("Problem report: not offered while a PC steers (%s)\n", what.c_str());
+		return;
+	}
+#endif
 	const bool game = what == "game";
 	const bool crash = what == "crash";
 	const bool memory = what == "memory";

@@ -180,6 +180,109 @@ static void save(struct rt_fault_context* c, struct rt_fault_state* st) {
     if (result == (int32_t)sizeof(st->record)) c->step = FAULT_STEP_DONE;
 }
 
+#ifdef RT_TEST_BUILD
+#define IOS_IOCTLV 7u
+#define ES_LAUNCH_TITLE 0x08u
+#define ES_GET_TICKET_VIEWS 0x13u
+#define STM_HOT_RESET 0x2001u
+/* A launch or a reset that IOS takes is never answered, but starting a
+ * title can take it a few seconds. */
+#define RESTART_SECONDS 20u
+
+/* In the record's place: it is on the NAND by now. */
+struct restart_block {
+    uint32_t title[8];
+    uint32_t count[8];
+    uint32_t view[56];      /* the title's ticket view, 0xD8 bytes */
+    uint32_t vectors[8];    /* title, then count and view, or view alone */
+    uint32_t reset[16];     /* the hot reset's input and output */
+};
+typedef char restart_block_fits[sizeof(struct restart_block) <= sizeof(struct rtfault_record) ? 1 : -1];
+
+/* Four letters: the blob has no room for data of its own. */
+static void spell(char* out, uint32_t letters) {
+    uint32_t i;
+    for (i = 0; i < 4u; ++i) out[i] = (char)(letters >> (24u - 8u * i));
+}
+
+/* The path after "/dev" is in io.path already. */
+static int32_t open_device(struct rt_fault_context* c, struct rt_fault_state* st) {
+    spell(st->io.path, 0x2F646576u);
+    flush(st->io.path, sizeof(st->io.path));
+    return request(c, st, IOS_OPEN, 0, physical(st->io.path), 0, 0);
+}
+
+/* request() with an ioctl's or ioctlv's two more words. */
+static int32_t request5(struct rt_fault_context* c, struct rt_fault_state* st, uint32_t command, int32_t fd,
+                        const uint32_t* words) {
+    uint32_t i;
+    for (i = 0; i < 16u; ++i) st->request[i] = 0;
+    st->request[0] = command;
+    st->request[2] = (uint32_t)fd;
+    for (i = 0; i < 5u; ++i) st->request[3u + i] = words[i];
+    return call(c, st->request);
+}
+
+/* The PC's next test needs RiftWii's menu again. The channel through ES, as
+ * the SDK's own way to the Wii Menu asks for a title: its ticket view, then
+ * the launch. Without one, or when IOS refuses it, the console starts from
+ * the beginning, which is RiftWii again only where Priiloader starts it.
+ * Returns when neither was taken; the game then goes on with its own crash
+ * screen, as without this. */
+__attribute__((noinline)) static void restart(struct rt_fault_context* c, struct rt_fault_state* st) {
+    struct restart_block* b = (struct restart_block*)(void*)&st->record;
+    uint32_t words[5];
+    int32_t fd;
+    uint32_t i;
+    for (i = 0; i < sizeof(*b) / 4u; ++i) ((uint32_t*)(void*)b)[i] = 0;
+    c->ticks_per_second *= RESTART_SECONDS;  /* call()'s limit */
+    if (c->restart == RT_FAULT_RESTART_CHANNEL) {
+        spell(st->io.path + 4, 0x2F657300u);  /* "/es" */
+        fd = open_device(c, st);
+        c->result = fd;
+        if (fd >= 0) {
+            b->title[0] = c->restart_title[0];
+            b->title[1] = c->restart_title[1];
+            b->count[0] = 1;
+            b->vectors[0] = physical(b->title);
+            b->vectors[1] = 8u;
+            b->vectors[2] = physical(b->count);
+            b->vectors[3] = 4u;
+            b->vectors[4] = physical(b->view);
+            b->vectors[5] = 0xD8u;
+            flush(b, sizeof(*b));
+            words[0] = ES_GET_TICKET_VIEWS;
+            words[1] = 2u;
+            words[2] = 1u;
+            words[3] = physical(b->vectors);
+            words[4] = 0;
+            c->result = request5(c, st, IOS_IOCTLV, fd, words);
+            if (c->result >= 0) {
+                b->vectors[2] = physical(b->view);
+                b->vectors[3] = 0xD8u;
+                flush(b->vectors, sizeof(b->vectors));
+                words[0] = ES_LAUNCH_TITLE;
+                words[2] = 0;
+                c->result = request5(c, st, IOS_IOCTLV, fd, words);
+            }
+        }
+    }
+    spell(st->io.path + 4, 0x2F73746Du);  /* "/stm/immediate" */
+    spell(st->io.path + 8, 0x2F696D6Du);
+    spell(st->io.path + 12, 0x65646961u);
+    spell(st->io.path + 16, 0x74650000u);
+    fd = open_device(c, st);
+    if (fd < 0) return;
+    flush(b->reset, sizeof(b->reset));
+    words[0] = STM_HOT_RESET;
+    words[1] = physical(b->reset);
+    words[2] = 32u;
+    words[3] = physical(b->reset + 8);
+    words[4] = 32u;
+    request5(c, st, IOS_IOCTL, fd, words);
+}
+#endif
+
 /* Only launches with the freeze watch have this part of the blob. */
 #define FREEZE_WATCH __attribute__((section(".rt_tail"), noinline))
 
@@ -212,6 +315,9 @@ void fault_on_exception(struct rt_fault_context* c, uint32_t exception, uint32_t
     if (exception == RTFAULT_FREEZE)
         note_freeze(st->record.reserved, (const uint32_t*)(uintptr_t)c->watch, context);
     save(c, st);
+#ifdef RT_TEST_BUILD
+    if (c->restart != 0) restart(c, st);
+#endif
 }
 
 /* RiftPlay let no update through for too long: where the game thread stands

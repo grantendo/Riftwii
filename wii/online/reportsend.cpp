@@ -815,6 +815,10 @@ void ImportNetplayWaits() {
     NandClose();
 }
 
+#ifdef RIFTWII_TEST_BUILD
+bool GameCrashImported(std::string& text) { return g_game_crashed && ReadWholeFile(kGameCrashFile, text); }
+#endif
+
 void ImportGameCrash() {
     if (import_gc_crash()) return;
     if (NandOpen() < 0) return;

@@ -188,7 +188,10 @@ Two scripts on the card drive a run without hands on a controller:
   `gc_adapter = demo` in settings.txt the PC plays the Wii game it starts
   too: the debugger writes a GameCube controller into the pad code
   (`RT_PAD_DRIVEN`, `runtime/pad/pad_hook.h`), whose address is the second
-  word of the debugger's handler. After a restart the menu reads
+  word of the debugger's handler. A game that crashes while a PC steers brings
+  the menu back by itself once the crash is saved: through the RiftWii
+  channel, or with `live restart` by restarting the console, for Priiloader's
+  autoboot; `crashlog` then sends the record. After a restart the menu reads
   `guiscript-restart.txt` instead. Pull the screenshots (and
   `crashscreen.bmp`) out of the SD image afterwards.
 - `sd:/riftwii/test_netplay_menu` (an empty file, test builds only) lets

@@ -26,6 +26,16 @@ static int32_t call(struct rt_fault_context* context, uint32_t* request) {
         event->length = request[5];
         memcpy(event->data, data, request[5]);
     }
+#ifndef FAULT_LEGACY
+    if (request[0] == IOS_IOCTLV) {
+        const uint32_t* vectors = (const uint32_t*)(uintptr_t)(request[6] | 0x80000000u);
+        event->command = request[3];
+        event->length = request[4];
+        event->output_length = request[5];
+        memcpy(event->data, vectors, 6u * 4u);
+        memcpy(event->data + 24, (const void*)(uintptr_t)(vectors[0] | 0x80000000u), 8u);
+    }
+#endif
     if (request[0] == IOS_WRITE) {
         /* Retain both halves of the 512-byte record in separate events. */
         memcpy(event->data, data, 256u);
@@ -80,6 +90,20 @@ void fault_model_run(void* memory, uint32_t failure_at, int32_t failure, struct 
     trace->output_length = args[5];
 }
 #ifndef FAULT_LEGACY
+void restart_model_run(void* memory, uint32_t how, uint32_t failure_at, struct fault_model_trace* trace) {
+    struct rt_fault_context context;
+    memset(&context, 0, sizeof(context));
+    memset(memory, 0xa5, sizeof(struct rt_fault_state));
+    memset(trace, 0, sizeof(*trace));
+    context.ticks_per_second = 60750000u;
+    context.restart = how;
+    context.restart_title[0] = 0x00010001u;
+    context.restart_title[1] = 0x52494654u;
+    model_trace = trace;
+    model_failure_at = failure_at;
+    model_failure = -106;
+    restart(&context, memory);
+}
 /* RiftPlay's state holds its word numbers, the game thread a frame on its
  * stack and the numbers of its own words. */
 void freeze_model_run(void* memory, const struct freeze_model_script* script, struct freeze_model_trace* trace) {

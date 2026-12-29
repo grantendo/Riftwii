@@ -100,6 +100,9 @@
 #include "riftwii/miidb.hpp"
 #include "riftwii/netplaysave.hpp"
 #include "channel.hpp"
+#ifdef RIFTWII_TEST_BUILD
+#include "guiscript.hpp"
+#endif
 #include "loadersettings.hpp"
 #include "restart.hpp"
 #include "riftwii/sdhcdriver.hpp"
@@ -2474,7 +2477,17 @@ void install_game_extras(GameExtras& extras) {
     }
     if (extras.fault.active) {
         std::string why;
+#ifdef RIFTWII_TEST_BUILD
+        // Settled before install_fault_hook, which flushes the blob.
+        const u64 back = GuiScriptLiveRestart() ? 0 : ChannelTitle();
+        const bool restarts = GuiScriptLive() && restart_after_crash(extras.fault, back);
+#endif
         if (!install_fault_hook(extras.fault, extras.ledger, why)) logf("Game crashes: not recorded: %s\n", why.c_str());
+#ifdef RIFTWII_TEST_BUILD
+        else if (restarts)
+            logf("Game crashes: a PC steers, so the Wii then starts %s\n",
+                 back != 0 ? "the RiftWii channel" : "again (Priiloader's autoboot has to bring RiftWii back)");
+#endif
     }
     if (extras.wiinet.active) {
         // A cheat's own hook over one of these two would take only that one

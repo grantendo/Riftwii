@@ -33,7 +33,8 @@ OUT     := build-runtime
 # sd:/riftwii/gc/test/fakeremote and fakepro); release builds leave it
 # out, as the DOL leaves out autorun (#506). The resident blob also keeps
 # network measurement counters only in test builds. The blobs are shared
-# by both builds, so changing TEST rebuilds the GameCube and resident objects.
+# by both builds, so changing TEST rebuilds the GameCube and resident objects,
+# and the crash recorder's, which can bring RiftWii back for a PC that tests.
 TEST    ?= 0
 ifeq ($(TEST),1)
 override RT_DEFINES += -DRT_TEST_BUILD
@@ -577,7 +578,7 @@ $(GCRVZOUT)/rthid.o: runtime/rthid.c | $(GCRVZOUT)
 	$(CC) $(CFLAGS) $(DEPS) -c -o $@ $<
 
 $(SHOTOBJS): $(RT_RECORD_STAMP)
-$(GCOBJS) $(GCRVZOBJS) $(GCNETOBJS) $(GCNETRVZOBJS) $(OBJS) $(RVZOBJS): $(RT_TEST_STAMP)
+$(GCOBJS) $(GCRVZOBJS) $(GCNETOBJS) $(GCNETRVZOBJS) $(OBJS) $(RVZOBJS) $(FAULTOBJS): $(RT_TEST_STAMP)
 
 $(eval $(call PAD_PLAIN_BLOB,pad,,rthid.o rtleave.o rthome.o rtrestart.o,the full one))
 $(eval $(call PAD_PLAIN_BLOB,pada,-DGCAD_ADAPTER_ONLY,rtleave.o rthome.o rtrestart.o,adapter only))
@@ -669,7 +670,7 @@ endef
 
 EMIT_RELOCS := -Wl,--emit-relocs
 FAULT_CHECK_TOOL := tools/check_fault_stack.py tools/check_pad_stack.py
-FAULT_CHECK = @$(PYTHON) tools/check_fault_stack.py $< $(PREFIX)objdump $(FAULTSRC)/fault_hook.h
+FAULT_CHECK = @$(PYTHON) tools/check_fault_stack.py $< $(PREFIX)objdump $(FAULTSRC)/fault_hook.h $(if $(filter 1,$(TEST)),--test)
 
 $(eval $(call LINK_BLOB,,$(SRC)/rt.ld,runtime))
 $(eval $(call LINK_BLOB,RVZ,$(SRC)/rt_rvz.ld,RVZ runtime))

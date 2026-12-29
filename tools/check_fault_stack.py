@@ -8,7 +8,7 @@ import re
 from check_pad_stack import read_code
 
 
-def check_stack(elf, objdump, header):
+def check_stack(elf, objdump, header, test=False):
     frames = {}
     for report in elf.parent.glob(elf.name + "*.su"):
         for line in report.read_text().splitlines():
@@ -31,6 +31,10 @@ def check_stack(elf, objdump, header):
         if name in ancestors:
             raise ValueError(f"Recursive call path: {ancestors + (name,)}")
         if name not in frames:
+            plain = re.sub(r"\.\d+$", "", name)  # a clone's number is not in the reports
+            if plain in frames:
+                frames[name] = frames[plain]
+        if name not in frames:
             # libgcc's restore suffixes only unwind their caller's frame.
             if not name.startswith("_restgpr_"):
                 raise ValueError(f"Missing stack-usage entry: {name}")
@@ -39,7 +43,8 @@ def check_stack(elf, objdump, header):
         child_bytes, child_path = max(children, default=(0, ()))
         return frames[name] + child_bytes, (name,) + child_path
 
-    stack_bytes = int(re.search(r"#define RT_FAULT_STACK_BYTES (\d+)u", header.read_text())[1])
+    # The header's second size is the test builds'.
+    stack_bytes = int(re.findall(r"#define RT_FAULT_STACK_BYTES (\d+)u", header.read_text())[test])
     used, path = maximum("fault_on_exception")
     linkage = 16  # faulthook.cpp leaves this above the C stack's initial r1.
     margin = stack_bytes - used - linkage
@@ -58,8 +63,9 @@ def main():
     parser.add_argument("elf", type=Path)
     parser.add_argument("objdump", type=Path)
     parser.add_argument("header", type=Path)
+    parser.add_argument("--test", action="store_true", help="a TEST=1 build, whose stack is larger")
     args = parser.parse_args()
-    check_stack(args.elf, args.objdump, args.header)
+    check_stack(args.elf, args.objdump, args.header, args.test)
 
 
 if __name__ == "__main__":

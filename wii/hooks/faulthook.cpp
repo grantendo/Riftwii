@@ -237,6 +237,17 @@ bool install_fault_hook(FaultHook& hook, CodeLedger& ledger, std::string& why) {
     return true;
 }
 
+#ifdef RIFTWII_TEST_BUILD
+bool restart_after_crash(const FaultHook& hook, std::uint64_t title) {
+    if (!hook.active || hook.function == 0) return false;
+    auto* ctx = reinterpret_cast<rt_fault_context*>(hook.code_base + header().context_offset);
+    ctx->restart = title != 0 ? RT_FAULT_RESTART_CHANNEL : RT_FAULT_RESTART_CONSOLE;
+    ctx->restart_title[0] = static_cast<std::uint32_t>(title >> 32);
+    ctx->restart_title[1] = static_cast<std::uint32_t>(title);
+    return true;
+}
+#endif
+
 bool install_freeze_watch(FaultHook& hook, std::uint32_t clock, std::uint32_t watch, CodeLedger& ledger,
                           std::string& why) {
     if (!hook.active || !hook.watches_freezes || clock == 0 || watch == 0) {

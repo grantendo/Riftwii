@@ -27,6 +27,9 @@
 #include "riftwii/textlines.hpp"
 #include "skin.hpp"
 #include "textfile.hpp"
+#ifdef RIFTWII_TEST_BUILD
+#include "reportsend.hpp"
+#endif
 
 namespace riftwii::wii {
 namespace {
@@ -115,6 +118,7 @@ bool g_power_off = false;
 // "live": after the file's own lines the menu takes them from a PC, over a
 // USB Gecko in slot B (riftwii/livelink.hpp has the lines' form).
 bool g_live = false;
+bool g_live_restart = false;
 LiveLines g_live_lines;
 bool g_live_running = false;  // a PC's command whose frames are still passing
 std::uint32_t g_live_number = 0;
@@ -182,6 +186,17 @@ struct LivePicture {
         return p.taken;
     }
 };
+
+// A text on its way to the PC, as a picture goes.
+void LiveText(const std::string& text) {
+    LivePicture sent;
+    LivePicture::sink(&sent, reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    sent.flush();
+    char said[32];
+    std::snprintf(said, sizeof(said), "%u %08lx", static_cast<unsigned>(sent.sent),
+                  static_cast<unsigned long>(sent.check));
+    g_live_answer = said;
+}
 
 // The frame just shown, as a PNG in the TV's shape. The menu stands still
 // while it goes out.
@@ -295,7 +310,14 @@ std::string RunLine(const std::string& script_line, const void* xfb, int width, 
         if (xfb) Shot(path, xfb, width, height);
 #ifdef RIFTWII_TEST_BUILD
     } else if (cmd == "live") {
+        std::string how;
+        words.next(how);
+        g_live_restart = how == "restart";
         LiveStart();
+    } else if (cmd == "crashlog") {
+        std::string text;
+        if (GameCrashImported(text)) LiveText(text);
+        else g_live_answer = "none";
     } else if (cmd == "hello") {
         char text[96];
         std::snprintf(text, sizeof(text), "%d %s %d %d ", kLiveProtocol, RIFTWII_VERSION, width, height);
@@ -475,6 +497,8 @@ void GuiScriptAfterFrame(const void* xfb, int width, int height) {
 
 #ifdef RIFTWII_TEST_BUILD
 bool GuiScriptLive() { return g_live; }
+
+bool GuiScriptLiveRestart() { return g_live_restart; }
 
 void GuiScriptScreen(const char* name) { g_screen = name; }
 

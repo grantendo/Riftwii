@@ -51,6 +51,7 @@ extern "C" {
 #endif
 void fault_model_run(void* memory, uint32_t failure_at, int32_t failure, struct fault_model_trace* trace);
 void freeze_model_run(void* memory, const struct freeze_model_script* script, struct freeze_model_trace* trace);
+void restart_model_run(void* memory, uint32_t how, uint32_t failure_at, struct fault_model_trace* trace);
 void legacy_fault_model_run(void* memory, uint32_t failure_at, int32_t failure, struct fault_model_trace* trace);
 void stub_model_run(const struct stub_model_script* script, struct stub_model_trace* trace);
 void legacy_stub_model_run(const struct stub_model_script* script, struct stub_model_trace* trace);

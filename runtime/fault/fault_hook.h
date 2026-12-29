@@ -45,7 +45,12 @@
  * let no update through for RT_FAULT_FREEZE_SECONDS a record of where the
  * game thread stands is written as for a crash. RiftPlay itself gives up on
  * a silent console after 15 seconds, so no such wait gets that far. This
- * part is the blob's tail: other launches leave it out (rt.ld). */
+ * part is the blob's tail: other launches leave it out (rt.ld).
+ *
+ * Test builds, while a PC steers (guiscript's "live"): once the record is
+ * written the blob starts the RiftWii channel, or the console from the
+ * beginning, so the PC's next test needs nobody at the Wii
+ * (restart_after_crash in wii/hooks/faulthook.hpp). */
 #ifndef RIFTWII_FAULT_HOOK_H
 #define RIFTWII_FAULT_HOOK_H
 
@@ -57,12 +62,18 @@
  * trampoline linkage, with a further 128-byte margin. Makefile.runtime
  * checks every reachable path again whenever the blob is rebuilt. */
 #define RT_FAULT_STACK_BYTES 256u
+#if defined(RT_TEST_BUILD) || defined(RIFTWII_TEST_BUILD)
+#undef RT_FAULT_STACK_BYTES
+#define RT_FAULT_STACK_BYTES 512u           /* the restart's calls go deeper */
+#endif
 #define RT_FAULT_FLAG_BCA 1u                /* answer DVDLowReadDiskBca as a retail disc */
 #define RT_FAULT_DI_READ_BCA 0xDAu
 #define RT_FAULT_BCA_BYTES 0x40u
 #define RT_FAULT_BCA_MARK 0x33u             /* the byte that is 1 */
 #define RT_FAULT_SINK_BYTES 96u             /* the BCA's 64 bytes, 32-aligned somewhere inside */
 #define RT_FAULT_FREEZE_SECONDS 30u
+#define RT_FAULT_RESTART_CHANNEL 1u         /* restart_title, else the console */
+#define RT_FAULT_RESTART_CONSOLE 2u
 /* The words of RiftPlay's state at ctx->watch (rt_wnet_state.gate_started
  * and on; wiinethook.cpp checks them against the struct). */
 #define RT_FAULT_WATCH_STOPPED 1u
@@ -120,7 +131,9 @@ struct rt_fault_context {
     uint32_t bca_answers;       /* BCA reads answered */
     uint32_t save[6];           /* fault_entry.S: LR, r1, r3-r6 (at RT_FAULT_CTX_SAVE) */
     uint32_t watch;             /* RiftPlay's state for the freeze watch, 0: none */
-    uint32_t spare2[9];
+    uint32_t restart;           /* RT_FAULT_RESTART_*, in test builds only */
+    uint32_t restart_title[2];  /* the RiftWii channel */
+    uint32_t spare2[6];
 };
 
 struct rt_fault_state {

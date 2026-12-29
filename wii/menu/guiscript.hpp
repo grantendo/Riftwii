@@ -33,7 +33,12 @@
 //                        in slot B (riftwii/livelink.hpp), until the menu
 //                        ends. Also from the PC only: "shot" with no path
 //                        sends the screen, "open <game ID>" opens a game's
-//                        page from Home ("open disc" the disc's), "hello" says what is running
+//                        page from Home ("open disc" the disc's), "hello"
+//                        says what is running, "crashlog" sends the record of
+//                        the last game's crash. A game that crashes while a
+//                        PC steers brings RiftWii back by itself: through its
+//                        channel, or with "live restart" by restarting the
+//                        console, for Priiloader's autoboot
 //
 // After a restart (wii/core/restart.hpp) the menu reads guiscript-restart.txt
 // instead, so a script that crashes on purpose does not run again.
@@ -54,6 +59,8 @@ bool GuiScriptPowerOff();
 #ifdef RIFTWII_TEST_BUILD
 // The menu's part of "live". Whether a PC can steer.
 bool GuiScriptLive();
+// Whether a crashed game restarts the whole console ("live restart").
+bool GuiScriptLiveRestart();
 // The screen being shown (ScreenName's text).
 void GuiScriptScreen(const char* name);
 // The game "open" looks for, or empty. Home answers, with the GUI thread

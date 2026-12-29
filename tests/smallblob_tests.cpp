@@ -175,6 +175,37 @@ void test_crash_save(void* memory) {
         }
     }
 }
+// After a crash, while a PC steers: the RiftWii channel's ticket view, its
+// launch, and the console's restart where IOS refuses any of it.
+void test_crash_restart(void* memory) {
+    fault_model_trace trace{};
+    const auto asked = [&](std::uint32_t how, std::uint32_t failure_at) {
+        restart_model_run(memory, how, failure_at, &trace);
+        std::string steps;
+        for (unsigned i = 0; i < trace.count; ++i) {
+            const shot_model_event& e = trace.events[i];
+            if (e.kind == 1) steps += std::string(reinterpret_cast<const char*>(e.data)) + " ";
+            else steps += std::to_string(e.command) + " ";
+        }
+        return steps;
+    };
+    check(asked(1, 0) == "/dev/es 19 8 /dev/stm/immediate 8193 ", "The channel first, then the console");
+    const auto word = [](const shot_model_event& e, unsigned at) {
+        std::uint32_t value;
+        std::memcpy(&value, e.data + at * 4, 4);
+        return value;
+    };
+    const shot_model_event &views = trace.events[1], &launch = trace.events[2];
+    check(views.length == 2 && views.output_length == 1 && word(views, 1) == 8 && word(views, 3) == 4 &&
+              word(views, 5) == 0xD8, "The ticket view's question");
+    check(launch.length == 2 && launch.output_length == 0 && word(launch, 1) == 8 && word(launch, 3) == 0xD8 &&
+              word(launch, 2) == word(views, 4), "The launch takes the view that came");
+    check(word(launch, 6) == 0x00010001u && word(launch, 7) == 0x52494654u, "The channel's title");
+    check(asked(1, 1) == "/dev/es /dev/stm/immediate 8193 ", "No ES");
+    check(asked(1, 2) == "/dev/es 19 /dev/stm/immediate 8193 ", "No ticket");
+    check(asked(2, 0) == "/dev/stm/immediate 8193 ", "The console alone");
+    check(asked(2, 1) == "/dev/stm/immediate ", "Nothing to ask");
+}
 // The freeze watch: a record once RiftPlay let no update through for 30
 // seconds, and nothing before, without sharing or by the game thread itself.
 void test_freeze_watch(void* memory) {
@@ -253,6 +284,7 @@ int main() {
     if (!memory) return failures ? 1 : 77;
     test_crash_bytes(memory);
     test_crash_save(memory);
+    test_crash_restart(memory);
     test_freeze_watch(memory);
     test_jobs(memory);
 #if defined(_WIN32) || defined(__CYGWIN__)
