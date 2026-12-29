@@ -9976,12 +9976,13 @@ static int MenuSource(FrontendState& state)
 			toast.Show(tr("Could not save the settings to the SD card."), true);
 		}
 #ifdef RIFTWII_TEST_BUILD
-		// A PC asked for a game by its ID ("open", guiscript.hpp): its page of
+		// A PC asked for a game by its ID, or for "disc" ("open", guiscript.hpp): its page of
 		// tiles comes up, and the script points at the tile and presses A.
 		if (const std::string wanted = riftwii::wii::GuiScriptWantedGame(); !wanted.empty() && !grid.Carrying()) {
 			int found = -1;
 			for (std::size_t k = 0; k < items.size() && found < 0; ++k)
-				if (riftwii::same_no_case(items[k].key, wanted) || riftwii::same_no_case(items[k].id, wanted))
+				if (riftwii::same_no_case(items[k].key, wanted) || riftwii::same_no_case(items[k].id, wanted) ||
+				    (wanted == "disc" && tileIdentity(static_cast<int>(k)) == wanted))
 					found = static_cast<int>(k);
 			float x = 0, y = 0, w = 0, h = 0;
 			if (found >= 0) {

@@ -33,7 +33,7 @@
 //                        in slot B (riftwii/livelink.hpp), until the menu
 //                        ends. Also from the PC only: "shot" with no path
 //                        sends the screen, "open <game ID>" opens a game's
-//                        page from Home, "hello" says what is running
+//                        page from Home ("open disc" the disc's), "hello" says what is running
 //
 // After a restart (wii/core/restart.hpp) the menu reads guiscript-restart.txt
 // instead, so a script that crashes on purpose does not run again.

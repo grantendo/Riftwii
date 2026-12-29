@@ -3609,6 +3609,22 @@ bool connect_pad_screenshots(const PadHook& hook, std::uint32_t take_entry) {
     return true;
 }
 
+#ifdef RIFTWII_TEST_BUILD
+bool connect_pad_driver(const PadHook& hook, std::uint32_t handler) {
+    if (!hook.active || !hook.demo) return false;
+    const auto* installed = reinterpret_cast<const rt_pad_header*>(hook.code_base);
+    auto* ctx = reinterpret_cast<rt_pad_context*>(hook.code_base + installed->context_offset);
+    gcad_pad& driven = ctx->last[RT_PAD_DRIVEN];
+    driven = gcad_pad{};
+    driven.wireless = 1;  // no rumble to pass on
+    DCFlushRange(ctx, context_bytes(kind_of(hook)));
+    reinterpret_cast<volatile std::uint32_t*>(handler)[1] =
+        static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&driven));
+    DCFlushRange(reinterpret_cast<void*>(handler), 8);
+    return true;
+}
+#endif
+
 PadKeep pad_keep_of(const PadHook& hook, const riftwii::CodeLedger& ledger) {
     PadKeep keep;
     if (!hook.active) return keep;

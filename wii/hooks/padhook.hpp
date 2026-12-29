@@ -481,6 +481,14 @@ bool install_pad_hook(PadHook& hook, riftwii::CodeLedger& ledger, std::string& w
 // none), so the pad code watches the GameCube controller combo on them and
 // calls it. Returns false, changing nothing, for a build without stand-ins.
 bool connect_pad_screenshots(const PadHook& hook, std::uint32_t take_entry);
+#ifdef RIFTWII_TEST_BUILD
+// Tells a PC on the WiiRD debugger where the controller it plays is
+// (RT_PAD_DRIVEN), in the second word of the debugger's `handler`: the end
+// of the game's ID ("01" and two zeros), which never looks like an address.
+// (Dolphin writes a marker of its own over the first.) With gc_adapter =
+// demo only; false otherwise.
+bool connect_pad_driver(const PadHook& hook, std::uint32_t handler);
+#endif
 
 // After the codes' run before the game starts (run_codes_before_game), which
 // comes after install_pad_hook's checks. A code that changed the pad code's

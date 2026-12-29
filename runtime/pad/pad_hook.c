@@ -3281,14 +3281,18 @@ uint32_t pad_on_read(struct rt_pad_context* c, uint8_t* status, uint32_t motor) 
          * error (none plugged, or not ready) take the adapter's. */
         if ((int8_t)s[10] == 0) continue;
         if (c->flags & RT_PAD_FLAG_DEMO) {
-            /* A for 6 of every 64 reads (PADRead runs once a frame or so). */
             if (mask != 0) continue;
+#ifdef RT_TEST_BUILD
+            pad = c->last[RT_PAD_DRIVEN];  /* the PC's */
+#else
+            /* A for 6 of every 64 reads (PADRead runs once a frame or so). */
             pad.buttons = (c->reads & 63u) < 6u ? GCAD_PAD_A : 0u;
             pad.stick_x = pad.stick_y = pad.substick_x = pad.substick_y = 0;
             pad.trigger_l = pad.trigger_r = 0;
             pad.wireless = 1;
 #if GCAD_EXTRAS
             pad.extra = 0;
+#endif
 #endif
         } else {
             if (!(usb_present & (1u << i))) continue;

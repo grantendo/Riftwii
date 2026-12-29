@@ -486,6 +486,11 @@ void plan_codes_left_out(std::uint32_t list, std::size_t size) {
 // Where install_cheats put the handler's entry: elsewhere than usual next to
 // a mod with code of its own there.
 std::uint32_t g_code_handler_entry = kCodeHandlerEntry;
+#ifdef RIFTWII_TEST_BUILD
+// The WiiRD debugger's handler in this launch, 0 for none: where a PC looks
+// for the controller it plays (connect_pad_driver).
+std::uint32_t g_debugger_handler = 0;
+#endif
 
 // gameconfig.txt's pokes: whole words in the game's memory below this
 // loader ("<= limit - 4": address + 4 wraps to 0 for 0xFFFFFFFC), and a
@@ -716,6 +721,9 @@ bool install_cheats(const std::vector<MemoryRegion>& loaded, const std::vector<M
         return false;
     }
     g_code_handler_entry = handler_entry;
+#ifdef RIFTWII_TEST_BUILD
+    g_debugger_handler = chosen.debugger ? handler_address : 0;
+#endif
     std::memcpy(handler, g_extras.game_id.c_str(),
                 std::min<std::size_t>(6, g_extras.game_id.size()));  // where cheat tools look for it
     // Held at the first frame until the PC on the USB Gecko lets it go.
@@ -2430,6 +2438,10 @@ void install_game_extras(GameExtras& extras) {
     if (extras.pad.active) {
         std::string why;
         if (!install_pad_hook(extras.pad, extras.ledger, why)) logf("GameCube adapter: off: %s\n", why.c_str());
+#ifdef RIFTWII_TEST_BUILD
+        else if (g_debugger_handler != 0 && connect_pad_driver(extras.pad, g_debugger_handler))
+            logf("WiiRD debugger: a PC can play the first empty GameCube port\n");
+#endif
     }
     if (!extras.mem2_extra_code.sites.empty() && extras.has_mem2_extra_code()) {
         GameCodeMemory memory;

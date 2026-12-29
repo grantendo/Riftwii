@@ -184,7 +184,11 @@ Two scripts on the card drive a run without hands on a controller:
   `poweroff` as the last line to end the Dolphin run; see
   `wii/menu/guiscript.hpp`). `live` as the last line lets a PC go on from
   there over a USB Gecko in slot B, Dolphin's included
-  (`include/riftwii/livelink.hpp`). After a restart the menu reads
+  (`include/riftwii/livelink.hpp`). With `wiird_debugger = on` and
+  `gc_adapter = demo` in settings.txt the PC plays the Wii game it starts
+  too: the debugger writes a GameCube controller into the pad code
+  (`RT_PAD_DRIVEN`, `runtime/pad/pad_hook.h`), whose address is the second
+  word of the debugger's handler. After a restart the menu reads
   `guiscript-restart.txt` instead. Pull the screenshots (and
   `crashscreen.bmp`) out of the SD image afterwards.
 - `sd:/riftwii/test_netplay_menu` (an empty file, test builds only) lets

@@ -56,7 +56,14 @@
 #define RT_PAD_LEAVE_SAMPLE_MS 50u
 
 /* rt_pad_context.flags */
-#define RT_PAD_FLAG_DEMO 1u  /* no adapter needed: the first empty port presses A about once a second (Dolphin tests) */
+#define RT_PAD_FLAG_DEMO 1u  /* no adapter needed: the first empty port presses A about once a second (Dolphin tests), or in a
+                              * test build plays what a PC wrote to last[RT_PAD_DRIVEN] */
+/* The controller a PC plays with RT_PAD_FLAG_DEMO in a test build, written
+ * through the WiiRD debugger two words at a time: buttons and stick, then C
+ * stick and triggers. That mode plays one port, so the last port's place in
+ * `last` is free (the context has no room left). The loader leaves its
+ * address with the debugger's handler (connect_pad_driver). */
+#define RT_PAD_DRIVEN (GCAD_PORTS - 1)
 /* The state is the adapter's alone (struct gcad, not struct gcad_hub):
  * no other USB pad's mapping was loaded before the launch and no Xbox 360
  * pad was plugged in, so the pad links, the catalog and the ven list
