@@ -10040,7 +10040,7 @@ static int MenuSource(FrontendState& state)
 			if (found >= 0) {
 				grid.Focus(found, false);
 				if (grid.TileRect(found, x, y, w, h)) riftwii::wii::GuiScriptGameAt(x + w / 2, y + h / 2);
-			} else if (g_scanned && !g_scanning) {
+			} else if (g_scanned && !g_scanning && !(g_networkScanDue || g_networkScanStarted || g_networkScanAbsent)) {
 				riftwii::wii::GuiScriptNoGame();
 			}
 		}

@@ -77,6 +77,9 @@ constexpr const char* kCnetUrl = "https://paste.c-net.org/";
 constexpr std::size_t kReadCap = 2u << 20;
 
 bool g_game_crashed = false;  // ImportGameCrash found one this start
+#ifdef RIFTWII_TEST_BUILD
+bool g_game_crash_saved = false;  // and its text is on the card
+#endif
 
 // One site's failure for the error list: a server's answer already names
 // the site ("dpaste.com answered 413: ..."); a network failure doesn't.
@@ -661,6 +664,9 @@ static bool save_game_crash(const std::string& text, const char* source) {
         saved = std::fclose(f) == 0 && written;
     }
     g_game_crashed = true;
+#ifdef RIFTWII_TEST_BUILD
+    g_game_crash_saved = saved;
+#endif
     const std::string first = text.substr(0, text.find('\n'));
     const std::string from = source ? std::string("from ") + source + ", " : std::string();
     logf("Game crash: %s (%s%s %s)\n", first.c_str(), from.c_str(), saved ? "saved as" : "couldn't be saved as",
@@ -816,7 +822,7 @@ void ImportNetplayWaits() {
 }
 
 #ifdef RIFTWII_TEST_BUILD
-bool GameCrashImported(std::string& text) { return g_game_crashed && ReadWholeFile(kGameCrashFile, text); }
+bool GameCrashImported(std::string& text) { return g_game_crash_saved && ReadWholeFile(kGameCrashFile, text); }
 #endif
 
 void ImportGameCrash() {

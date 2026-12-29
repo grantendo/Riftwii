@@ -316,6 +316,8 @@ void fault_on_exception(struct rt_fault_context* c, uint32_t exception, uint32_t
         note_freeze(st->record.reserved, (const uint32_t*)(uintptr_t)c->watch, context);
     save(c, st);
 #ifdef RT_TEST_BUILD
+    /* Also when the record could not be saved: a PC's tests can go on without
+     * it, but not without the menu. */
     if (c->restart != 0) restart(c, st);
 #endif
 }

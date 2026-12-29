@@ -8,6 +8,11 @@ import re
 from check_pad_stack import read_code
 
 
+def plain(name):
+    """The name without a clone's number, which is not in the reports."""
+    return re.sub(r"\.\d+$", "", name)
+
+
 def check_stack(elf, objdump, header, test=False):
     frames = {}
     for report in elf.parent.glob(elf.name + "*.su"):
@@ -24,16 +29,16 @@ def check_stack(elf, objdump, header, test=False):
 
     # Unlike the pad hooks, the recorder requires exact frame names and sizes.
     calls, _, register_exits = read_code(elf, objdump, strict=True)
-    for name in register_exits.intersection(frames):
-        raise ValueError(f"Indirect call needs a stack bound: {name}")
+    for name in register_exits:
+        if name in frames or plain(name) in frames:
+            raise ValueError(f"Indirect call needs a stack bound: {name}")
 
     def maximum(name, ancestors=()):
         if name in ancestors:
             raise ValueError(f"Recursive call path: {ancestors + (name,)}")
         if name not in frames:
-            plain = re.sub(r"\.\d+$", "", name)  # a clone's number is not in the reports
-            if plain in frames:
-                frames[name] = frames[plain]
+            if plain(name) in frames:
+                frames[name] = frames[plain(name)]
         if name not in frames:
             # libgcc's restore suffixes only unwind their caller's frame.
             if not name.startswith("_restgpr_"):

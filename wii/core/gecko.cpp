@@ -41,13 +41,16 @@ void give_back_stdout();
 
 void send(const char* text, std::size_t length) {
     if (!g_active || text == nullptr || length == 0) return;
-#ifdef RIFTWII_TEST_BUILD
-    if (g_sending_all) return;
-#endif
     // With interrupts off no other thread's line lands in the middle of
     // this one (WiiFlow Lite's __out_write).
     const int size = static_cast<int>(length);
     const u32 level = IRQ_Disable();
+#ifdef RIFTWII_TEST_BUILD
+    if (g_sending_all) {
+        IRQ_Restore(level);
+        return;
+    }
+#endif
     const int sent = usb_sendbuffer_safe_ex(kSlotB, text, size, size * kPollsPerByte);
     IRQ_Restore(level);
     // Nothing on the PC reads: the log stops here instead of stalling the

@@ -141,6 +141,7 @@ enum class Open { No, Find, Press, Arrive };
 Open g_open = Open::No;
 std::string g_open_game;
 int g_open_frames = 0;
+int g_open_still = 0;  // how long the pointer has been on the tile
 bool g_open_missing = false;
 constexpr int kOpenFindFrames = 30 * 60;    // a big drive's scan
 constexpr int kOpenArriveFrames = 15 * 60;  // the page reads the game's packs first
@@ -226,10 +227,14 @@ struct LivePicture {
 };
 
 // A text on its way to the PC, as a picture goes.
-void LiveText(const std::string& text) {
+void LiveText(const std::string& text, std::string& error) {
     LivePicture sent;
     LivePicture::sink(&sent, reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
     sent.flush();
+    if (!sent.taken) {
+        error = "the PC stopped taking the text";
+        return;
+    }
     char said[32];
     std::snprintf(said, sizeof(said), "%u %08lx", static_cast<unsigned>(sent.sent),
                   static_cast<unsigned long>(sent.check));
@@ -275,10 +280,13 @@ std::string RunLine(const std::string& script_line, const void* xfb, int width, 
         words.next(g_wait);
         if (!words) return "wait needs a number of frames";
     } else if (cmd == "point") {
-        words.next(g_x);
-        words.next(g_y);
-        g_pointing = true;
+        auto x = g_x, y = g_y;
+        words.next(x);
+        words.next(y);
         if (!words) return "point needs two numbers";
+        g_x = x;
+        g_y = y;
+        g_pointing = true;
     } else if (cmd == "nopoint") {
         g_pointing = false;
     } else if (cmd == "press") {
@@ -356,9 +364,10 @@ std::string RunLine(const std::string& script_line, const void* xfb, int width, 
         g_live_restart = how == "restart";
         LiveStart();
     } else if (cmd == "crashlog") {
-        std::string text;
-        if (GameCrashImported(text)) LiveText(text);
+        std::string text, error;
+        if (GameCrashImported(text)) LiveText(text, error);
         else g_live_answer = "none";
+        return error;
     } else if (cmd == "hello") {
         char text[128];
         std::snprintf(text, sizeof(text), "%d %s %d %d %08x %s %s ", kLiveProtocol, RIFTWII_VERSION, width, height,
@@ -409,7 +418,9 @@ bool OpenTurn(std::string& error) {
     } else if (g_open == Open::Press) {
         // The menu put the pointer on the tile (GuiScriptGameAt); a few
         // frames for the tile to notice it, then A.
-        if (g_open_frames >= 10 && !transition::Busy()) {
+        if (g_open_missing) error = "the game is not on Home any more: " + g_open_game;
+        else if (g_open_frames > kOpenFindFrames) error = "the game's tile on Home does not stay in its place: " + g_open_game;
+        else if (++g_open_still >= 10 && !transition::Busy()) {
             g_press = WPAD_BUTTON_A;
             g_press_frames = 1;
             g_open = Open::Arrive;
@@ -603,14 +614,17 @@ void GuiScriptNotSeen() {
     if (g_given || g_given_pad || g_given_held) g_wait = 2;
 }
 
-std::string GuiScriptWantedGame() { return g_open == Open::Find && !g_open_missing ? g_open_game : std::string(); }
+std::string GuiScriptWantedGame() {
+    return (g_open == Open::Find || g_open == Open::Press) && !g_open_missing ? g_open_game : std::string();
+}
 
 void GuiScriptGameAt(float x, float y) {
+    if (g_open == Open::Find) g_open_frames = 0;
+    if (g_open == Open::Find || x != g_x || y != g_y) g_open_still = 0;
     g_x = x;
     g_y = y;
     g_pointing = true;
     g_open = Open::Press;
-    g_open_frames = 0;
 }
 
 void GuiScriptNoGame() { g_open_missing = true; }

@@ -10,7 +10,7 @@
 // (wii/menu/guiscript.hpp, "live"). The log shares the way to the PC, so
 // every answer starts with a word no log line starts with.
 //
-// To the Wii:   <number> <command>
+// To the Wii:   <number> <command>        (up to nine digits)
 // To the PC:    @riftctl <number> ok [text]
 //               @riftctl <number> error <text>
 //               @riftctl data <base64>          (a PNG's bytes, before its "ok <size> <CRC-32>")

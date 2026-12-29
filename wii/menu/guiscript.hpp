@@ -86,9 +86,9 @@ bool GuiScriptLiveWoke();
 // The frame's presses reached nothing, as a new screen was still arriving:
 // a PC's are given again in the next frame.
 void GuiScriptNotSeen();
-// The game "open" looks for, or empty. Home answers, with the GUI thread
-// halted: where the game's tile is, or that every drive was read and it is
-// not there.
+// The game "open" looks for, or empty. Home answers in every frame until A is
+// pressed on it, with the GUI thread halted: where the game's tile is now (a
+// scan may move it), or that every drive was read and it is not there.
 std::string GuiScriptWantedGame();
 void GuiScriptGameAt(float x, float y);
 void GuiScriptNoGame();
