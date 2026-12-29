@@ -5966,6 +5966,13 @@ static void ShowWhatsNewOnce(bool newCard)
 		std::fclose(f);
 	}
 	if (seen == key) return;
+#ifdef RIFTWII_TEST_BUILD
+	// Each build's list would stop the PC's first command.
+	if (riftwii::wii::GuiScriptLive()) {
+		logf("What's new: left out while a PC steers\n");
+		return;
+	}
+#endif
 	if (!newCard) {
 		logf("What's new: shown\n");
 		ShowWhatsNew();
@@ -9968,6 +9975,23 @@ static int MenuSource(FrontendState& state)
 			viewSave.failed = false;
 			toast.Show(tr("Could not save the settings to the SD card."), true);
 		}
+#ifdef RIFTWII_TEST_BUILD
+		// A PC asked for a game by its ID ("open", guiscript.hpp): its page of
+		// tiles comes up, and the script points at the tile and presses A.
+		if (const std::string wanted = riftwii::wii::GuiScriptWantedGame(); !wanted.empty() && !grid.Carrying()) {
+			int found = -1;
+			for (std::size_t k = 0; k < items.size() && found < 0; ++k)
+				if (riftwii::same_no_case(items[k].key, wanted) || riftwii::same_no_case(items[k].id, wanted))
+					found = static_cast<int>(k);
+			float x = 0, y = 0, w = 0, h = 0;
+			if (found >= 0) {
+				grid.Focus(found, false);
+				if (grid.TileRect(found, x, y, w, h)) riftwii::wii::GuiScriptGameAt(x + w / 2, y + h / 2);
+			} else if (g_scanned && !g_scanning) {
+				riftwii::wii::GuiScriptNoGame();
+			}
+		}
+#endif
 		// B+A on a tile that can't be moved here, taken before a scan part
 		// joins below: the new list clears it, and the notice would be lost.
 		// The reason is copied, because an SD card put back later in this
@@ -26227,6 +26251,9 @@ menu_loop:
 	{
 		RestartIfOutOfMemory();
 		logf("Screen: %s\n", ScreenName(currentMenu));
+#ifdef RIFTWII_TEST_BUILD
+		riftwii::wii::GuiScriptScreen(ScreenName(currentMenu));
+#endif
 		skin::SetOnHome(currentMenu == MENU_SOURCE);
 		riftwii::wii::mem::WatchHeap((std::string("on the way to the ") + ScreenName(currentMenu) + " screen").c_str());
 		static int previousMenu = MENU_NONE;

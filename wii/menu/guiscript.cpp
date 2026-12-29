@@ -8,16 +8,24 @@
 
 #include <sys/stat.h>
 #include <unistd.h>
+#include <zlib.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
+#include "gecko.hpp"
 #include "input.h"
 #include "libwiigui/gui.h"
 #include "log.hpp"
 #include "memlimits.hpp"
+#include "riftwii/livelink.hpp"
+#include "riftwii/shotfile.hpp"
 #include "riftwii/textlines.hpp"
+#include "skin.hpp"
 #include "textfile.hpp"
 
 namespace riftwii::wii {
@@ -103,85 +111,278 @@ bool g_fail_launch = false;
 bool g_launch_shots = false;
 bool g_power_off = false;
 
-// Runs commands until one needs frames to pass.
+#ifdef RIFTWII_TEST_BUILD
+// "live": after the file's own lines the menu takes them from a PC, over a
+// USB Gecko in slot B (riftwii/livelink.hpp has the lines' form).
+bool g_live = false;
+LiveLines g_live_lines;
+bool g_live_running = false;  // a PC's command whose frames are still passing
+std::uint32_t g_live_number = 0;
+std::string g_live_answer;  // what its "ok" says
+const char* g_screen = "";  // ScreenName's, which last for good
+
+// "open": a game's page from Home, by the game's ID.
+enum class Open { No, Find, Press, Arrive };
+Open g_open = Open::No;
+std::string g_open_game;
+int g_open_frames = 0, g_open_settled = 0;
+bool g_open_missing = false;
+constexpr int kOpenFindFrames = 30 * 60;    // a big drive's scan
+constexpr int kOpenArriveFrames = 15 * 60;  // the page reads the game's packs first
+constexpr int kOpenSettledFrames = 30;
+
+void LiveStart() {
+    if (!GeckoActive() && !GeckoStart()) {
+        logf("guiscript: live: no USB Gecko answers in slot B\n");
+        return;
+    }
+    g_live = true;
+    logf("guiscript: live: a PC on the USB Gecko in slot B can steer the menu\n");
+}
+
+void LiveAnswer(const char* how, const std::string& text) {
+    // The new line first: a log line may have been left unfinished.
+    const std::string line = std::string("\n") + kLiveMark + std::to_string(g_live_number) + " " + how +
+                             (text.empty() ? "" : " ") + text + "\n";
+    if (!GeckoSendAll(line.data(), line.size(), 2000)) logf("guiscript: live: the PC did not take the answer\n");
+    g_live_running = false;
+    g_live_answer.clear();
+}
+
+// A picture on its way to the PC: lines of base64, and what its "ok" says.
+struct LivePicture {
+    std::uint8_t block[kLiveDataBytes];
+    std::size_t used = 0, sent = 0;
+    uLong check = 0;
+    bool taken = true;
+
+    void flush() {
+        if (used == 0 || !taken) return;
+        // The new line first: a log line may have been left unfinished.
+        std::string line = sent == 0 ? "\n" : "";
+        line += kLiveMark;
+        line += "data ";
+        append_base64(line, block, used);
+        line += '\n';
+        check = crc32(check, block, static_cast<uInt>(used));
+        sent += used;
+        used = 0;
+        taken = GeckoSendAll(line.data(), line.size(), 2000);
+    }
+    static bool sink(void* user, const std::uint8_t* data, std::size_t size) {
+        LivePicture& p = *static_cast<LivePicture*>(user);
+        while (size > 0 && p.taken) {
+            const std::size_t take = std::min(size, kLiveDataBytes - p.used);
+            std::memcpy(p.block + p.used, data, take);
+            p.used += take;
+            data += take;
+            size -= take;
+            if (p.used == kLiveDataBytes) p.flush();
+        }
+        return p.taken;
+    }
+};
+
+// The frame just shown, as a PNG in the TV's shape. The menu stands still
+// while it goes out.
+void LiveShot(const void* xfb, int width, int height, std::string& error) {
+    if (!xfb) {
+        error = "there is no picture yet";
+        return;
+    }
+    // Kept for the next picture; without room in MEM2 the heap's is tried.
+    static void* work = skin::Mem2Alloc(PngWriter::work_bytes(), skin::Mem2Part::Screenshots);
+    static LivePicture picture;
+    picture = LivePicture{};
+    const bool drawn = write_yuyv_png(static_cast<const std::uint8_t*>(xfb), static_cast<std::uint32_t>(width),
+                                      static_cast<std::uint32_t>(height), static_cast<std::size_t>(width) * 2, false,
+                                      skin::WideMenu(), LivePicture::sink, &picture, work);
+    picture.flush();
+    if (!picture.taken) {
+        error = "the PC stopped taking the picture";
+    } else if (!drawn) {
+        error = "the picture could not be made (memory?)";
+    } else {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%u %08lx", static_cast<unsigned>(picture.sent),
+                      static_cast<unsigned long>(picture.check));
+        g_live_answer = text;
+    }
+}
+#endif
+
+// Runs one line. The frames it needs are left in g_wait and the press
+// counters. What is wrong with it, or empty.
+std::string RunLine(const std::string& script_line, const void* xfb, int width, int height) {
+    WordReader words(script_line);
+    std::string cmd;
+    words.next(cmd);
+    if (cmd.empty() || cmd[0] == '#') return {};
+    if (cmd == "wait") {
+        words.next(g_wait);
+        if (!words) return "wait needs a number of frames";
+    } else if (cmd == "point") {
+        words.next(g_x);
+        words.next(g_y);
+        g_pointing = true;
+        if (!words) return "point needs two numbers";
+    } else if (cmd == "nopoint") {
+        g_pointing = false;
+    } else if (cmd == "press") {
+        std::string name;
+        words.next(name);
+        g_press = ButtonNamed(name);
+        if (!g_press) return "unknown button '" + name + "'";
+        g_press_frames = 1;
+        g_wait = 2;
+    } else if (cmd == "gcpress") {
+        std::string name;
+        words.next(name);
+        g_pad_press = name == "A" ? PAD_BUTTON_A : name == "B" ? PAD_BUTTON_B : 0;
+        if (!g_pad_press) return "unknown GameCube button '" + name + "'";
+        g_pad_press_frames = 1;
+        g_wait = 2;
+    } else if (cmd == "hold") {
+        std::string name;
+        words.next(name);
+        const u32 b = ButtonNamed(name);
+        if (!b) return "unknown button '" + name + "'";
+        g_held_new |= b & ~g_held;
+        g_held |= b;
+        g_wait = 1;
+    } else if (cmd == "release") {
+        g_held = 0;
+        g_wait = 1;
+    } else if (cmd == "glide") {
+        g_from_x = g_x;
+        g_from_y = g_y;
+        words.next(g_to_x);
+        words.next(g_to_y);
+        words.next(g_glide_frames);
+        if (g_glide_frames < 1) g_glide_frames = 1;
+        g_glide = 0;
+        g_wait = g_glide_frames;
+        if (!words) return "glide needs three numbers";
+    } else if (cmd == "slowmo") {
+        float factor = 1;
+        words.next(factor);
+        transition::SetSlowMotion(factor);
+    } else if (cmd == "launchshots") {
+        g_launch_shots = true;
+    } else if (cmd == "failnext") {
+        g_fail_launch = true;
+    } else if (cmd == "poweroff") {
+        logf("guiscript: pressing the power button\n");
+        g_power_off = true;
+    } else if (cmd == "crash") {
+        logf("guiscript: crashing on purpose\n");
+        asm volatile("trap");  // a program exception, in Dolphin too
+    } else if (cmd == "mem") {
+        std::string label;
+        words.next(label);
+        mem::LogUsage(label.empty() ? "guiscript" : label.c_str());
+    } else if (cmd == "shot") {
+        std::string path;
+        words.next(path);
+#ifdef RIFTWII_TEST_BUILD
+        if (path.empty()) {  // to the PC that asked
+            std::string error;
+            if (g_live_running) LiveShot(xfb, width, height, error);
+            else error = "shot needs a path in a script file";
+            return error;
+        }
+#endif
+        if (xfb) Shot(path, xfb, width, height);
+#ifdef RIFTWII_TEST_BUILD
+    } else if (cmd == "live") {
+        LiveStart();
+    } else if (cmd == "hello") {
+        char text[96];
+        std::snprintf(text, sizeof(text), "%d %s %d %d ", kLiveProtocol, RIFTWII_VERSION, width, height);
+        g_live_answer = std::string(text) + g_screen;
+    } else if (cmd == "open") {
+        words.next(g_open_game);
+        if (g_open_game.empty()) return "open needs a game ID";
+        if (std::strcmp(g_screen, "home") != 0) return std::string("not on Home, but on: ") + g_screen;
+        g_open = Open::Find;
+        g_open_frames = g_open_settled = 0;
+        g_open_missing = false;
+#endif
+    } else {
+        return "unknown command '" + cmd + "'";
+    }
+    return {};
+}
+
+// Runs the file's lines until one needs frames to pass.
 void Advance(const void* xfb, int width, int height) {
     while (g_active && g_wait <= 0 && g_press_frames == 0) {
         if (g_next >= g_lines.size()) {
+#ifdef RIFTWII_TEST_BUILD
+            if (g_live) return;
+#endif
             logf("guiscript: done\n");
             g_active = false;
             g_pointing = false;
             return;
         }
-        WordReader words(g_lines[g_next++]);
-        std::string cmd;
-        words.next(cmd);
-        if (cmd.empty() || cmd[0] == '#') continue;
-        if (cmd == "wait") {
-            words.next(g_wait);
-        } else if (cmd == "point") {
-            words.next(g_x);
-            words.next(g_y);
-            g_pointing = true;
-        } else if (cmd == "nopoint") {
-            g_pointing = false;
-        } else if (cmd == "press") {
-            std::string name;
-            words.next(name);
-            g_press = ButtonNamed(name);
-            g_press_frames = g_press ? 1 : 0;
-            g_wait = 2;
-        } else if (cmd == "gcpress") {
-            std::string name;
-            words.next(name);
-            g_pad_press = name == "A" ? PAD_BUTTON_A : name == "B" ? PAD_BUTTON_B : 0;
-            g_pad_press_frames = g_pad_press ? 1 : 0;
-            g_wait = 2;
-        } else if (cmd == "hold") {
-            std::string name;
-            words.next(name);
-            const u32 b = ButtonNamed(name);
-            g_held_new |= b & ~g_held;
-            g_held |= b;
-            g_wait = 1;
-        } else if (cmd == "release") {
-            g_held = 0;
-            g_wait = 1;
-        } else if (cmd == "glide") {
-            g_from_x = g_x;
-            g_from_y = g_y;
-            words.next(g_to_x);
-            words.next(g_to_y);
-            words.next(g_glide_frames);
-            if (g_glide_frames < 1) g_glide_frames = 1;
-            g_glide = 0;
-            g_wait = g_glide_frames;
-        } else if (cmd == "slowmo") {
-            float factor = 1;
-            words.next(factor);
-            transition::SetSlowMotion(factor);
-        } else if (cmd == "launchshots") {
-            g_launch_shots = true;
-        } else if (cmd == "failnext") {
-            g_fail_launch = true;
-        } else if (cmd == "poweroff") {
-            logf("guiscript: pressing the power button\n");
-            g_power_off = true;
-        } else if (cmd == "crash") {
-            logf("guiscript: crashing on purpose\n");
-            asm volatile("trap");  // a program exception, in Dolphin too
-        } else if (cmd == "mem") {
-            std::string label;
-            words.next(label);
-            mem::LogUsage(label.empty() ? "guiscript" : label.c_str());
-        } else if (cmd == "shot") {
-            std::string path;
-            words.next(path);
-            if (xfb) Shot(path, xfb, width, height);
-        } else {
-            logf("guiscript: unknown command '%s'\n", cmd.c_str());
-        }
+        const std::string error = RunLine(g_lines[g_next++], xfb, width, height);
+        if (!error.empty()) logf("guiscript: %s\n", error.c_str());
     }
 }
+
+#ifdef RIFTWII_TEST_BUILD
+// One frame of "open". True while it goes on.
+bool OpenTurn(std::string& error) {
+    if (g_open == Open::No) return false;
+    ++g_open_frames;
+    if (g_open == Open::Find) {
+        if (g_open_missing) error = "no such game on Home, or its filter hides it: " + g_open_game;
+        else if (g_open_frames > kOpenFindFrames) error = "Home did not show the game in time (a message may be on screen): " + g_open_game;
+    } else if (g_open == Open::Press) {
+        // The menu put the pointer on the tile (GuiScriptGameAt); a few
+        // frames for the tile to notice it, then A.
+        if (g_open_frames >= 10 && !transition::Busy()) {
+            g_press = WPAD_BUTTON_A;
+            g_press_frames = 1;
+            g_open = Open::Arrive;
+            g_open_frames = 0;
+        }
+    } else {
+        if (std::strcmp(g_screen, "game") == 0 && !transition::Busy()) ++g_open_settled;
+        else g_open_settled = 0;
+        if (g_open_settled >= kOpenSettledFrames) {
+            g_live_answer = g_open_game;
+            g_open = Open::No;
+        } else if (g_open_frames > kOpenArriveFrames) {
+            error = "pressed A on the game, but its page did not open; a message may be on screen";
+        }
+    }
+    if (!error.empty()) g_open = Open::No;
+    if (g_open == Open::No) g_pointing = false;
+    return g_open != Open::No;
+}
+
+// A frame of the PC's commands, once the file's lines are done.
+void LiveTurn(const void* xfb, int width, int height) {
+    if (!g_live || g_next < g_lines.size() || g_wait > 0 || g_press_frames > 0 || g_pad_press_frames > 0) return;
+    std::string error;
+    if (g_live_running) {
+        if (OpenTurn(error)) return;
+        LiveAnswer(error.empty() ? "ok" : "error", error.empty() ? g_live_answer : error);
+    }
+    char bytes[128];
+    const std::size_t got = GeckoRead(bytes, sizeof(bytes));
+    g_live_lines.feed(bytes, got);
+    LiveCommand command;
+    if (!g_live_lines.next(command)) return;
+    g_live_number = command.number;
+    g_live_running = true;
+    if (command.error.empty()) command.error = RunLine(command.text, xfb, width, height);
+    // Done at once, or wrong; the rest answers when its frames have passed.
+    if (!command.error.empty()) LiveAnswer("error", command.error);
+}
+#endif
 
 }  // namespace
 
@@ -223,9 +424,14 @@ bool GuiScriptLoad(const char* path) {
 #endif
 }
 
-
 void GuiScriptApply() {
     if (!g_active) return;
+#ifdef RIFTWII_TEST_BUILD
+    // Between a PC's commands the player's own controller works.
+    if (g_live && g_next >= g_lines.size() && !g_pointing && g_held == 0 && g_held_new == 0 && g_press_frames == 0 &&
+        g_pad_press_frames == 0 && g_glide_frames == 0)
+        return;
+#endif
     WPADData* w = userInput[0].wpad;
     if (!w) return;
     if (g_glide_frames > 0) {
@@ -262,6 +468,27 @@ void GuiScriptAfterFrame(const void* xfb, int width, int height) {
     if (!g_active) return;
     if (g_wait > 0) --g_wait;
     Advance(xfb, width, height);
+#ifdef RIFTWII_TEST_BUILD
+    LiveTurn(xfb, width, height);
+#endif
 }
+
+#ifdef RIFTWII_TEST_BUILD
+bool GuiScriptLive() { return g_live; }
+
+void GuiScriptScreen(const char* name) { g_screen = name; }
+
+std::string GuiScriptWantedGame() { return g_open == Open::Find && !g_open_missing ? g_open_game : std::string(); }
+
+void GuiScriptGameAt(float x, float y) {
+    g_x = x;
+    g_y = y;
+    g_pointing = true;
+    g_open = Open::Press;
+    g_open_frames = 0;
+}
+
+void GuiScriptNoGame() { g_open_missing = true; }
+#endif
 
 }  // namespace riftwii::wii

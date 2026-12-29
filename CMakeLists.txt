@@ -234,6 +234,11 @@ if(BUILD_TESTING)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/textfile-test")
     add_test(NAME textfile COMMAND textfile_tests)
     set_tests_properties(textfile PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/textfile-test")
+    # What a PC and a test build's menu say to each other (guiscript "live").
+    add_executable(livelink_tests tests/livelink_tests.cpp)
+    target_link_libraries(livelink_tests PRIVATE riftwii)
+    target_compile_options(livelink_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME livelink COMMAND livelink_tests)
     # The real drive-scan lifecycle, with workers and network jobs stepped by the test.
     add_executable(homescan_tests tests/homescan_tests.cpp wii/menu/homescan.cpp wii/core/mem1tail.c)
     target_include_directories(homescan_tests PRIVATE

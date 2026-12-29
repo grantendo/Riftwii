@@ -32,6 +32,18 @@ void GeckoLeaveOutStdout(bool leave_out);
 // Sends `text` as it is (no line ending added); nothing while inactive.
 void GeckoWrite(const char* text, std::size_t length);
 
+#ifdef RIFTWII_TEST_BUILD
+// The other way, for a PC steering the menu (wii/menu/guiscript.hpp, "live").
+// Reads what the PC sent, up to `size` bytes, without waiting. Bytes from
+// the PC mean something reads there: an output that turned itself off
+// starts again.
+std::size_t GeckoRead(char* out, std::size_t size);
+// Sends all of `data`, waiting for the PC to take it, up to `timeout_ms`
+// without a byte moving. False when it gave up. Other threads' lines are
+// left out of the USB Gecko meanwhile, never put in the middle.
+bool GeckoSendAll(const char* data, std::size_t size, unsigned timeout_ms);
+#endif
+
 // Whether a USB Gecko answers in slot (EXI channel) 0 (A) or 1 (B). Probes
 // the slot; for the WiiRD debugger's choice of handler at a launch.
 bool GeckoInSlot(int slot);

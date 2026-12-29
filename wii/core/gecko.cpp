@@ -6,8 +6,10 @@
 #include <gccore.h>
 #include <ogc/exi.h>
 #include <ogc/irq.h>
+#include <ogc/lwp_watchdog.h>
 #include <ogc/usbgecko.h>
 #include <sys/iosupport.h>
+#include <unistd.h>
 
 #include <cstdio>
 
@@ -29,11 +31,19 @@ const devoptab_t* g_screen_err = nullptr;
 // While logf prints its own line to the screen: logf sends that line to
 // the USB Gecko itself, with its time.
 bool g_leave_out_stdout = false;
+#ifdef RIFTWII_TEST_BUILD
+// While GeckoSendAll sends in pieces: lines from elsewhere wait for the
+// card's log only, so a picture's lines stay whole.
+volatile bool g_sending_all = false;
+#endif
 
 void give_back_stdout();
 
 void send(const char* text, std::size_t length) {
     if (!g_active || text == nullptr || length == 0) return;
+#ifdef RIFTWII_TEST_BUILD
+    if (g_sending_all) return;
+#endif
     // With interrupts off no other thread's line lands in the middle of
     // this one (WiiFlow Lite's __out_write).
     const int size = static_cast<int>(length);
@@ -110,5 +120,46 @@ void GeckoRetakeStdout() {
 void GeckoLeaveOutStdout(bool leave_out) {
     g_leave_out_stdout = leave_out;
 }
+
+#ifdef RIFTWII_TEST_BUILD
+std::size_t GeckoRead(char* out, std::size_t size) {
+    const u32 level = IRQ_Disable();
+    const int got = usb_recvbuffer_ex(kSlotB, out, static_cast<int>(size), -1);
+    IRQ_Restore(level);
+    if (got <= 0) return 0;
+    if (!g_active) {
+        g_active = true;
+        take_stdout();
+    }
+    return static_cast<std::size_t>(got);
+}
+
+bool GeckoSendAll(const char* data, std::size_t size, unsigned timeout_ms) {
+    if (!g_active) return false;
+    g_sending_all = true;
+    u64 moved = gettime();
+    while (size > 0) {
+        // Short turns with interrupts off, so the music and the drives are
+        // served between them. Not the "safe" send: that one asks before
+        // each byte, twice the time, and this one stops at a byte the USB
+        // Gecko has no room for.
+        const int part = size < 64 ? static_cast<int>(size) : 64;
+        const u32 level = IRQ_Disable();
+        const int sent = usb_sendbuffer_ex(kSlotB, data, part, -1);
+        IRQ_Restore(level);
+        if (sent > 0) {
+            data += sent;
+            size -= static_cast<std::size_t>(sent);
+            moved = gettime();
+        } else if (diff_msec(moved, gettime()) >= timeout_ms) {
+            break;
+        } else {
+            usleep(200);
+        }
+    }
+    g_sending_all = false;
+    return size == 0;
+}
+#endif
 
 }  // namespace riftwii::wii

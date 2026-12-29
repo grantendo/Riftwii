@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <string>
+
 // Scripted input for checking the menu without hands on a controller (in
 // Dolphin, for instance). Test builds only (make -f Makefile.wii TEST=1):
 // a release build logs that it ignored the file and plays nothing. When
@@ -27,6 +29,12 @@
 //   launchshots          save the launch screen at each progress stage
 //                        while the card is up (sd:/riftwii/launch_<n>.bmp)
 //
+//   live                 then take these commands from a PC, over a USB Gecko
+//                        in slot B (riftwii/livelink.hpp), until the menu
+//                        ends. Also from the PC only: "shot" with no path
+//                        sends the screen, "open <game ID>" opens a game's
+//                        page from Home, "hello" says what is running
+//
 // After a restart (wii/core/restart.hpp) the menu reads guiscript-restart.txt
 // instead, so a script that crashes on purpose does not run again.
 // Nothing happens when the file is absent.
@@ -43,6 +51,18 @@ void GuiScriptAfterFrame(const void* xfb, int width, int height);
 bool GuiScriptFailLaunch();
 // Whether the script pressed the power button (poweroff).
 bool GuiScriptPowerOff();
+#ifdef RIFTWII_TEST_BUILD
+// The menu's part of "live". Whether a PC can steer.
+bool GuiScriptLive();
+// The screen being shown (ScreenName's text).
+void GuiScriptScreen(const char* name);
+// The game "open" looks for, or empty. Home answers, with the GUI thread
+// halted: where the game's tile is, or that every drive was read and it is
+// not there.
+std::string GuiScriptWantedGame();
+void GuiScriptGameAt(float x, float y);
+void GuiScriptNoGame();
+#endif
 // The crash screen, saved as sd:/riftwii/crashscreen.bmp when a script
 // was loaded (Dolphin's frame dump misses screens drawn without GX).
 void GuiScriptCrashShot(const void* xfb, int width, int height);

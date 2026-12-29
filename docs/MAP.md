@@ -193,7 +193,7 @@ The build compiles every folder into one, so no two files share a name.
 | `homescan.cpp` | Home's look for games on a thread of its own: the SD card's games first, then the USB drive's. Once Home has its whole library, the look only checks it: files that did not change stay closed, and it stops when something is opened and goes on later. A start's first look also removes the copies an SD card channel game left on the Wii |
 | `homeremember.cpp` | The library of the last look, read from and written to `sd:/riftwii/homelist.txt`: Home shows it at once at the next start, while the drives are checked behind it |
 | `artfolder.cpp` | "Is this picture stored?" for every game Home lists: each pictures folder listed once (an `ArtFolderLook`) instead of walked once per question |
-| `guiscript.cpp` | Scripted menu input for tests (`sd:/riftwii/guiscript.txt`) |
+| `guiscript.cpp` | Scripted menu input for tests (`sd:/riftwii/guiscript.txt`), or from a PC over a USB Gecko |
 | `drawtrace.cpp` | Where the GUI thread is drawing, for a freeze on a console: the GUI watch and the GX trace (`debug_gx`) |
 | `fullfont.cpp`, `wiifont.cpp` | The full menu font from the card; the Wii Menu's font read from the console and cached on the card |
 | `ratingbadge.cpp` | The About page's embedded age-rating pictures, selected by `src/art/ratingmark.cpp` |
@@ -478,6 +478,7 @@ reader helpers stay beside their source.
 | `nandchannel` | WiiWare and Virtual Console titles: which titles are games, a stored TMD's contents, the content RiftWii loads, their cheats' code |
 | `channelchecks` | `sd:/riftwii/channelchecks.txt`: what was decided for each unlisted channel, kept while its TMD is the same |
 | `musiclist` | The player's own menu music (`music_file`): which files are songs (`.ogg`, `.mp3`) or playlists (`.m3u`), playlist lines as PC players write them, a folder's songs and the shuffle |
+| `livelink` | The lines a PC and a test build's menu send each other over a USB Gecko (guiscript's `live`) |
 | `textlines` | The shared text helpers: trimming, comparing without regard to case, hexadecimal and UTF-8, and lines and words split from a text file by the rules of `std::getline` and `>>`, without the streams (which bring close to 500 KiB of libstdc++'s locale code into the DOL) |
 | `pluginfile` | A plugin file (`.rwp`): its header and every refusal, its relocations and file names |
 | `channelupdate` | Deciding whether the installed RiftWii channel needs an update and tracking installer attempts |
