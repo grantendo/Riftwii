@@ -23,6 +23,7 @@
 #include "libwiigui/gui.h"
 #include "log.hpp"
 #include "memlimits.hpp"
+#include "restart.hpp"
 #include "riftwii/livelink.hpp"
 #include "riftwii/shotfile.hpp"
 #include "riftwii/textlines.hpp"
@@ -128,7 +129,10 @@ bool g_live_running = false;  // a PC's command whose frames are still passing
 std::uint32_t g_live_number = 0;
 std::string g_live_answer;  // what its "ok" says
 const char* g_screen = "";  // ScreenName's, which last for good
-int g_box = 0;               // GuiScriptBox's
+bool g_leaving = false;      // GuiScriptScreen's
+ScriptBox g_box = ScriptBox::None;  // GuiScriptMenu's
+int g_calm_frames = 0;       // since the menu was last at work or had a press
+constexpr int kCalmFrames = 30;  // the menu's thread has taken up a press by then
 u32 g_live_start = 0;        // another number at each start of RiftWii
 bool g_live_woke = false;
 
@@ -136,11 +140,37 @@ bool g_live_woke = false;
 enum class Open { No, Find, Press, Arrive };
 Open g_open = Open::No;
 std::string g_open_game;
-int g_open_frames = 0, g_open_settled = 0;
+int g_open_frames = 0;
 bool g_open_missing = false;
 constexpr int kOpenFindFrames = 30 * 60;    // a big drive's scan
 constexpr int kOpenArriveFrames = 15 * 60;  // the page reads the game's packs first
-constexpr int kOpenSettledFrames = 30;
+
+// What "hello" says of the menu; guiscript.hpp has the meanings.
+const char* MenuState() {
+    if (g_calm_frames < kCalmFrames) return "busy";
+    if (g_box == ScriptBox::Question) return "question";
+    return g_box == ScriptBox::Message ? "message" : "idle";
+}
+
+// Why RiftWii started, in a word.
+const char* StartReason() {
+    switch (CurrentRestartNote().kind) {
+        case RestartKind::None: return "fresh";
+        case RestartKind::LaunchFailed: return "launch-failed";
+        case RestartKind::Crashed: return "crashed";
+        case RestartKind::ChannelDone: return "channel-installer";
+        case RestartKind::BurnedDisc: return "burned-disc";
+        case RestartKind::Theme: return "theme";
+        case RestartKind::MenuFont: return "menu-font";
+        case RestartKind::UsbCheck: return "usb-check";
+        case RestartKind::SdRetry: return "sd-retry";
+        case RestartKind::DiscCopy: return "disc-copy";
+        case RestartKind::OutOfMemory: return "out-of-memory";
+        case RestartKind::LaunchCancelled: return "launch-cancelled";
+        case RestartKind::SettingsChanged: return "settings";
+    }
+    return "unknown";
+}
 
 void LiveStart() {
     if (!GeckoActive() && !GeckoStart()) {
@@ -276,6 +306,9 @@ std::string RunLine(const std::string& script_line, const void* xfb, int width, 
     } else if (cmd == "release") {
         g_held = 0;
         g_wait = 1;
+#ifdef RIFTWII_TEST_BUILD
+        g_calm_frames = 0;
+#endif
     } else if (cmd == "glide") {
         g_from_x = g_x;
         g_from_y = g_y;
@@ -327,16 +360,19 @@ std::string RunLine(const std::string& script_line, const void* xfb, int width, 
         if (GameCrashImported(text)) LiveText(text);
         else g_live_answer = "none";
     } else if (cmd == "hello") {
-        char text[96];
-        std::snprintf(text, sizeof(text), "%d %s %d %d %08x %d ", kLiveProtocol, RIFTWII_VERSION, width, height,
-                      static_cast<unsigned>(g_live_start), g_box);
+        char text[128];
+        std::snprintf(text, sizeof(text), "%d %s %d %d %08x %s %s ", kLiveProtocol, RIFTWII_VERSION, width, height,
+                      static_cast<unsigned>(g_live_start), StartReason(), MenuState());
         g_live_answer = std::string(text) + g_screen;
+    } else if (cmd == "why") {
+        g_live_answer = CurrentRestartNote().message;
+        std::replace(g_live_answer.begin(), g_live_answer.end(), '\n', ' ');  // an answer is one line
     } else if (cmd == "open") {
         words.next(g_open_game);
         if (g_open_game.empty()) return "open needs a game ID";
         if (std::strcmp(g_screen, "home") != 0) return std::string("not on Home, but on: ") + g_screen;
         g_open = Open::Find;
-        g_open_frames = g_open_settled = 0;
+        g_open_frames = 0;
         g_open_missing = false;
 #endif
     } else {
@@ -380,9 +416,7 @@ bool OpenTurn(std::string& error) {
             g_open_frames = 0;
         }
     } else {
-        if (std::strcmp(g_screen, "game") == 0 && !transition::Busy()) ++g_open_settled;
-        else g_open_settled = 0;
-        if (g_open_settled >= kOpenSettledFrames) {
+        if (std::strcmp(g_screen, "game") == 0 && g_calm_frames >= kCalmFrames) {
             g_live_answer = g_open_game;
             g_open = Open::No;
         } else if (g_open_frames > kOpenArriveFrames) {
@@ -464,7 +498,10 @@ void GuiScriptLoadLive(const char* path) {
     std::string line, live;
     while (in.next(line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line == "live" || line == "live restart") live = line;
+        // Read as RunLine does, spaces before and after it included.
+        WordReader words(line);
+        std::string command;
+        if (words.next(command) && command == "live") live = line;
     }
     if (live.empty()) return;
     g_lines.assign(1, live);
@@ -532,9 +569,19 @@ bool GuiScriptLive() { return g_live; }
 
 bool GuiScriptLiveRestart() { return g_live_restart; }
 
-void GuiScriptScreen(const char* name) { g_screen = name; }
+void GuiScriptScreen(const char* name, bool leaving) {
+    g_screen = name;
+    g_leaving = leaving;
+    g_calm_frames = 0;
+}
 
-void GuiScriptBox(int kind) { g_box = kind; }
+void GuiScriptMenu(ScriptBox box, bool at_work) {
+    g_box = box;
+    const bool asks = box == ScriptBox::Question || box == ScriptBox::Message;
+    const bool pressed = g_given || g_given_pad || g_given_held;
+    if (at_work || pressed || box == ScriptBox::Working || (g_leaving && !asks)) g_calm_frames = 0;
+    else if (g_calm_frames < kCalmFrames) ++g_calm_frames;
+}
 
 bool GuiScriptLiveWoke() {
     const bool woke = g_live_woke;

@@ -295,8 +295,8 @@ static volatile bool updateRunning = false;
 static int dimAlpha = 0;
 static bool swallowInput = false;
 #ifdef RIFTWII_TEST_BUILD
-// Open boxes with only an OK, for a PC that steers (GuiScriptBox).
-static std::atomic<int> g_okBoxes{0};
+// What the open PopupBox asks for, for a PC that steers (GuiScriptMenu).
+static std::atomic<riftwii::wii::ScriptBox> g_popupAsks{riftwii::wii::ScriptBox::Question};
 #endif
 static int pointerX[4], pointerY[4];
 static bool pointerSeen[4];
@@ -417,6 +417,11 @@ static void LogRemotesChanged()
 
 // The menu's own loops tick here (HaltGui and ResumeGui, every frame).
 static volatile u64 g_menuTick = 0;
+#ifdef RIFTWII_TEST_BUILD
+// Longer than any screen's loop takes for a turn, and shorter than the
+// frames without a change that GuiScriptMenu waits for.
+static constexpr unsigned kMenuAtWorkMs = 300;
+#endif
 
 // A game page's banner sound is playing (Settings > Banner music on game
 // pages): the GUI thread starts its loop when the first time through ends,
@@ -594,7 +599,10 @@ UpdateGUI(void *arg)
 			Menu_Render();
 			riftwii::wii::GuiPhase("after the frame");
 #ifdef RIFTWII_TEST_BUILD
-			riftwii::wii::GuiScriptBox(mainWindow->GetState() != STATE::DISABLED ? 0 : g_okBoxes > 0 ? 2 : 1);
+			// The menu's thread halts or resumes this one at every turn of a
+			// screen's loop: when it hasn't for a while, it is at work.
+			riftwii::wii::GuiScriptMenu(mainWindow->GetState() == STATE::DISABLED ? g_popupAsks.load() : riftwii::wii::ScriptBox::None,
+				diff_msec(g_menuTick, gettime()) > kMenuAtWorkMs || g_busyWaits != 0 || riftwii::wii::transition::Busy());
 #endif
 			riftwii::wii::GuiScriptAfterFrame(Menu_CurrentXfb(), Menu_XfbWidth(), Menu_XfbHeight());
 			if (riftwii::wii::GuiScriptPowerOff()) PowerPressed();
@@ -3604,7 +3612,8 @@ public:
 		mainWindow->Append(&w);
 		w.SetState(STATE::DEFAULT);
 #ifdef RIFTWII_TEST_BUILD
-		if (hasOk && !hasCancel) ++g_okBoxes;
+		asksBelow = g_popupAsks;
+		TellScript(false);
 #endif
 	}
 	~PopupBox()
@@ -3623,7 +3632,7 @@ public:
 		if (closed) return;
 		closed = true;
 #ifdef RIFTWII_TEST_BUILD
-		if (hasOk && !hasCancel) --g_okBoxes;
+		g_popupAsks = asksBelow;
 #endif
 		const bool guiWasRunning = !guiHalt;
 		if (guiWasRunning) HaltGui();
@@ -3644,6 +3653,9 @@ public:
 	{
 		busy.Show(active);
 		waitBar.SetVisible(active && !customContent);
+#ifdef RIFTWII_TEST_BUILD
+		TellScript(active);
+#endif
 	}
 	void SetBody(const std::string& body) { bodyTxt.SetText(body.c_str()); }
 	// Something more in the box, over its whole width (it must outlive the box).
@@ -3797,6 +3809,14 @@ private:
 	bool hasOk, hasCancel;
 	bool chained;  // before w, which it sets up
 	bool closed = false;
+#ifdef RIFTWII_TEST_BUILD
+	riftwii::wii::ScriptBox asksBelow = riftwii::wii::ScriptBox::Question;  // the box's under this one
+	void TellScript(bool working)
+	{
+		using riftwii::wii::ScriptBox;
+		g_popupAsks = working || !(hasOk || hasCancel) ? ScriptBox::Working : hasCancel ? ScriptBox::Question : ScriptBox::Message;
+	}
+#endif
 	PopupWindow w;
 };
 
@@ -26290,7 +26310,7 @@ menu_loop:
 		RestartIfOutOfMemory();
 		logf("Screen: %s\n", ScreenName(currentMenu));
 #ifdef RIFTWII_TEST_BUILD
-		riftwii::wii::GuiScriptScreen(ScreenName(currentMenu));
+		riftwii::wii::GuiScriptScreen(ScreenName(currentMenu), false);
 #endif
 		skin::SetOnHome(currentMenu == MENU_SOURCE);
 		riftwii::wii::mem::WatchHeap((std::string("on the way to the ") + ScreenName(currentMenu) + " screen").c_str());
@@ -26332,7 +26352,7 @@ menu_loop:
 
 	logf("Screen: %s\n", ScreenName(currentMenu));
 #ifdef RIFTWII_TEST_BUILD
-	riftwii::wii::GuiScriptScreen(ScreenName(currentMenu));
+	riftwii::wii::GuiScriptScreen(ScreenName(currentMenu), true);
 #endif
 	// Leaving the menu from Settings while the drives were still being read
 	// (a channel, HOME > exit): the scan is over before anything else takes

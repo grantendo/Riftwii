@@ -36,9 +36,10 @@
 //                        page from Home ("open disc" the disc's), "hello"
 //                        says what is running (the protocol, the version,
 //                        the screen's size, a number that differs after each
-//                        start of RiftWii, GuiScriptBox's kind and the
-//                        screen's name), "crashlog" sends the record of
-//                        the last game's crash. A game that crashes while a
+//                        start of RiftWii, why it started, GuiScriptMenu's
+//                        state and the screen's name), "why" sends what
+//                        RiftWii says about its start, "crashlog" the record
+//                        of the last game's crash. A game that crashes while a
 //                        PC steers brings RiftWii back by itself: through its
 //                        channel, or with "live restart" by restarting the
 //                        console, for Priiloader's autoboot
@@ -68,11 +69,18 @@ void GuiScriptLoadLive(const char* path);
 bool GuiScriptLive();
 // Whether a crashed game restarts the whole console ("live restart").
 bool GuiScriptLiveRestart();
-// The screen being shown (ScreenName's text).
-void GuiScriptScreen(const char* name);
-// What is open over the screen: 0 nothing, 1 a box that B closes, 2 one
-// with only an OK (+ presses it).
-void GuiScriptBox(int kind);
+// The screen being shown (ScreenName's text), and whether the menu is
+// leaving there, for a launch or out of RiftWii.
+void GuiScriptScreen(const char* name, bool leaving);
+// Before GuiScriptAfterFrame: what is open over the screen, and whether the
+// menu is at work rather than waiting for the player. From both, and from the
+// frames since the last press, comes the state that "hello" says:
+//   busy      it goes on by itself: ask again
+//   question  a box or page that B closes waits for an answer
+//   message   a box with only an OK (+ presses it)
+//   idle      the screen itself waits for the player
+enum class ScriptBox { None, Question, Message, Working };
+void GuiScriptMenu(ScriptBox box, bool at_work);
 // Whether a PC's command came since the last call: the menu is in use.
 bool GuiScriptLiveWoke();
 // The frame's presses reached nothing, as a new screen was still arriving:

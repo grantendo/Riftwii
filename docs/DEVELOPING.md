@@ -191,7 +191,9 @@ Two scripts on the card drive a run without hands on a controller:
   word of the debugger's handler. A game that crashes while a PC steers brings
   the menu back by itself once the crash is saved: through the RiftWii
   channel, or with `live restart` by restarting the console, for Priiloader's
-  autoboot; `crashlog` then sends the record. After a restart the menu reads
+  autoboot; `crashlog` then sends the record. `hello` says whether the menu waits
+  for the player or is still at work, and why RiftWii started (`GuiScriptMenu`,
+  `wii/menu/guiscript.hpp`). After a restart the menu reads
   `guiscript-restart.txt` instead, or, without that file, takes over only the
   `live` of `guiscript.txt`. Pull the screenshots (and
   `crashscreen.bmp`) out of the SD image afterwards.
